@@ -12,6 +12,7 @@ import csv
 import io
 import json
 import logging
+import re
 import subprocess
 import tempfile
 from dataclasses import dataclass, field
@@ -109,6 +110,10 @@ def _extract_xlsx(content: bytes, file_id: str) -> list[RawExtraction]:
     return extractions
 
 
+_BADGE_ASSIGNMENT = re.compile(
+    r"\b[Bb]adge (?P<badge>[A-Z]{1,3}-?\d+), assigned to (?:employee )?(?P<name>[A-Z][\w'-]+(?: [A-Z][\w'-]+)+), ")
+
+
 async def _extract_pdf(content: bytes, file_id: str) -> list[RawExtraction]:
     """Read the PDF's text locally, then send it to the LLM in small pieces."""
     import io
@@ -128,23 +133,45 @@ async def _extract_pdf(content: bytes, file_id: str) -> list[RawExtraction]:
     for number, page_text in enumerate(pages, start=1):
         if not page_text.strip():
             extractions.append(note(f"page {number}", "[No readable text on this page; it may be scanned]"))
-        import re
         speaker = ""
         observed = ""
+        in_statement = False
         for match in re.finditer(r"\S[\s\S]*?(?:[.!?](?=\s|$)|(?=\n\s*\n)|\Z)", page_text):
             sentence = " ".join(match.group().split())
             attribution = re.search(r"([A-Z][\w'-]+(?: [A-Z][\w'-]+){1,3}) states:", match.group().splitlines()[-1])
             if not attribution:
                 attribution = re.search(r"([A-Z][\w'-]+ [A-Z][\w'-]+) states:", sentence)
+            # A short unpunctuated full line is a heading: it ends the previous statement.
+            offset = match.start()
+            for line in match.group().splitlines(keepends=True)[:-1]:
+                starts_line = offset == 0 or page_text[offset - 1] == "\n"
+                if starts_line and 0 < len(line.strip()) < 60 and line.strip()[-1] not in ".!?:,":
+                    in_statement = False
+                offset += len(line)
             if attribution:
                 speaker = attribution.group(1)
+                in_statement = True
             ref = f"page {number}, chars {match.start()}-{match.end()}"
+            if in_statement:
+                ref += ", statement"
             if speaker and re.search(r"\bI\b", sentence):
                 ref += f", speaker {speaker}"
-            if observed and re.match(r"(He|She)\b", sentence):
+            pronoun = re.match(r"(He|She)\b", sentence)
+            if observed and pronoun:
                 ref += f", subject {observed}"
             sighting = re.search(r"\bI saw ([A-Z][\w'-]+ [A-Z][\w'-]+)\b", sentence)
-            observed = sighting.group(1) if sighting else ""
+            if sighting:
+                observed = sighting.group(1)
+            elif not pronoun:
+                observed = ""
+            # Badge assignment and badge use are separate claims: a log does not show who held it.
+            badge = _BADGE_ASSIGNMENT.search(sentence)
+            if badge and not in_statement:
+                extractions.append(note(ref + ", badge assignment",
+                    f"Badge {badge['badge']} is assigned to employee {badge['name']}."))
+                extractions.append(note(ref + ", badge use",
+                    sentence[:badge.start()] + f"badge {badge['badge']} " + sentence[badge.end():]))
+                continue
             extractions.append(note(ref, sentence))
     return extractions
 

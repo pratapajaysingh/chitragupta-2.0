@@ -20,6 +20,7 @@ from ..timeutil import utc_now_iso
 from ..vault.writer import VaultWriter, ClaimInput, EntityRef
 from .. import llm as llm_client
 from .case_state import MediaClaim, build_case_state_graph
+from .entity_resolve import source_phrase
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +28,15 @@ logger = logging.getLogger(__name__)
 CLAIM_TYPES = ("statement", "transaction", "video_event", "document_text")
 # Valid entity types (mirrors naming.py ENTITY_TYPES)
 ENTITY_TYPES = ("person", "account", "phone", "place", "device")
+
+
+_SOURCE_ZONE = re.compile(r"\b(?:UTC|GMT|IST)\b|\d:\d{2}(?::\d{2}(?:\.\d+)?)?\s?(?:Z\b|[+-]\d{2}:?\d{2})")
+
+
+def _without_invented_zone(when: Any, source: str) -> Any:
+    if not isinstance(when, str) or _SOURCE_ZONE.search(source):
+        return when
+    return re.sub(r"(?<=\d)(?:Z|[+-]\d{2}:?\d{2})$", "", when) if ":" in when else when
 
 
 def _next_claim_id(conn: sqlite3.Connection) -> str:
@@ -180,6 +190,11 @@ async def run_claims_builder(
         text = (proposed_text if proposed_text and proposed_text in extracted_text else extracted_text)[:4000]
         when = classified.get("when")
         if source_ref.startswith("page ") and ", chars " in source_ref:
+            # The source decides the type: a PDF holds no audio or video.
+            if ", statement" in source_ref:
+                claim_type = "statement"
+            elif claim_type not in ("document_text", "transaction"):
+                claim_type = "document_text"
             text = extracted_text
             clock = re.search(r"\b(?:[01]?\d|2[0-3]):[0-5]\d\b", text)
             when = clock.group() if clock else None
@@ -189,6 +204,17 @@ async def run_claims_builder(
             if ", subject " in source_ref:
                 subject = source_ref.split(", subject ", 1)[1]
                 classified["entities"] = list(classified.get("entities") or []) + [{"type": "person", "value": subject}]
+            if source_ref.endswith(", badge use"):
+                classified["entities"] = [e for e in classified.get("entities") or []
+                                          if isinstance(e, dict) and str(e.get("type", "")).lower() != "person"]
+                classified["roles"] = []
+            elif source_ref.endswith(", badge assignment"):
+                found = re.match(r"Badge (\S+) is assigned to employee (.+)\.$", text)
+                if found:
+                    classified["entities"] = [{"type": "device", "value": "badge " + found[1]},
+                                              {"type": "person", "value": found[2]}]
+        else:
+            when = _without_invented_zone(when, extracted_text)
         confidence = classified.get("confidence")
         if confidence is not None:
             try:
@@ -204,7 +230,9 @@ async def run_claims_builder(
                 continue
             ent_type = str(ent.get("type", "")).lower()
             ent_value = str(ent.get("value", "")).strip()
-            if ent_type in ENTITY_TYPES and ent_value:
+            if ent_value:
+                ent_value = source_phrase(ent_value, extracted_text)
+            if ent_type in ENTITY_TYPES and ent_value and EntityRef(ent_type, ent_value) not in entity_refs:
                 entity_refs.append(EntityRef(ent_type, ent_value))
         known_people = {e.value for e in entity_refs if e.entity_type == "person"}
         roles = tuple(

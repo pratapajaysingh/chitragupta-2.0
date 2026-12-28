@@ -1,0 +1,128 @@
+"""Entity clean-up: full source phrases, identifier aliases, incomplete phrases."""
+
+from __future__ import annotations
+
+import re
+
+_IDENTIFIER = re.compile(r"\b[A-Z]{1,5}-?\d+[A-Z0-9]*\b", re.I)
+# Words that cannot end a name: the phrase was cut before its noun.
+_INCOMPLETE_END = {"count", "of", "the", "a", "an", "and", "or", "near", "at", "in", "to", "with", "main"}
+_GENERIC = {"person", "unknown person", "the person", "shop", "store", "the shop", "the store"}
+
+
+def source_phrase(value: str, source: str) -> str:
+    """Finish words the model cut off, using the source text ("sales count" -> "sales counter")."""
+    value = " ".join(value.split())
+    flat = " ".join(source.split())
+    if re.search(rf"(?<![\w-]){re.escape(value)}(?![\w-])", flat, re.I):
+        return value
+    match = re.search(rf"(?<![\w-]){re.escape(value)}[\w-]*", flat, re.I) if len(value) >= 3 else None
+    return match.group() if match else value
+
+
+def _words(label: str) -> str:
+    return " ".join(re.sub(r"[^\w]+", " ", label.lower()).split())
+
+
+def object_links(meta: dict[str, dict], claims: list[dict]) -> list[tuple[str, str, bool]]:
+    """Link "cooler" to "blue insulin cooler LC-42": (generic id, specific id, certain).
+
+    Certain only if every claim naming the generic object says "the <noun>" and comes
+    from a file that names exactly one identified object of that kind.
+    """
+    identified: dict[str, list[str]] = {}
+    for key, m in meta.items():
+        if m["type"] == "device" and _IDENTIFIER.search(m["label"]):
+            words = _words(_IDENTIFIER.sub("", m["label"])).split()
+            if len(words) > 1:
+                identified.setdefault(words[-1], []).append(key)
+    links = []
+    for key, m in meta.items():
+        words = _words(m["label"]).split()
+        if m["type"] != "device" or not words or _IDENTIFIER.search(m["label"]):
+            continue
+        noun = words[-1]
+        matches = identified.get(noun, [])
+        if len(matches) != 1:
+            continue
+        mine = [c for c in claims if key in (c.get("entities") or [])]
+        files = {c.get("source_file_id") for c in claims if matches[0] in (c.get("entities") or [])}
+        certain = len(words) == 1 and bool(mine) and all(
+            c.get("source_file_id") in files
+            and re.search(rf"\bthe {noun}\b", str(c.get("text") or ""), re.I)
+            and not re.search(rf"\b(?:a|an|another) (?:\w+ )?{noun}\b", str(c.get("text") or ""), re.I)
+            for c in mine)
+        links.append((key, matches[0], certain))
+    return links
+
+
+def resolve_aliases(meta: dict[str, dict], claims: list[dict]) -> tuple[dict[str, str], set[str]]:
+    """Return ({alias id: canonical id}, {ids of incomplete phrases to drop})."""
+    text = " ".join(" ".join(str(c.get("text") or "").split()) for c in claims).lower()
+    dropped = set()
+    for key, m in meta.items():
+        label = _words(m["label"])
+        if label and m["type"] in ("place", "device") and label.split()[-1] in _INCOMPLETE_END:
+            dropped.add(key)
+
+    aliases: dict[str, str] = {}
+    live = [k for k in meta if k not in dropped]
+    labels = {k: _words(meta[k]["label"]) for k in live}
+
+    def merge(group: list[str]) -> None:
+        group = [k for k in group if k not in aliases]
+        if len(group) > 1:
+            best = max(group, key=lambda k: (len(labels[k]), k))
+            aliases.update({k: best for k in group if k != best})
+
+    # Same type and identical label.
+    same: dict[tuple, list[str]] = {}
+    for k in live:
+        if labels[k] not in _GENERIC and len(labels[k]) >= 6:
+            same.setdefault((meta[k]["type"], labels[k]), []).append(k)
+    for group in same.values():
+        merge(group)
+
+    # Devices with one identifier: "B-17" and "badge B-17".
+    by_id: dict[str, list[str]] = {}
+    for k in live:
+        ids = _IDENTIFIER.findall(meta[k]["label"])
+        if meta[k]["type"] == "device" and len(ids) == 1:
+            by_id.setdefault(ids[0].upper(), []).append(k)
+    for ident, group in by_id.items():
+        described = [_words(_IDENTIFIER.sub("", meta[k]["label"])) for k in group]
+        kinds = {d.split()[-1] for d in described if d}
+        if len(kinds) <= 1:  # "badge B-17" and "door B-17" stay separate
+            merge(group)
+
+    # Places: a shorter name that the source only uses as a variant of one longer name.
+    places = [k for k in live if meta[k]["type"] == "place"]
+    for short in places:
+        longer = []
+        for k in places:
+            if k == short or not labels[k].endswith(" " + labels[short]):
+                continue
+            prefix = labels[k][: -len(labels[short])].strip()
+            # "Pharmacy stockroom" is the stockroom of a known "... Pharmacy".
+            if any(labels[o] != labels[k] and labels[o].endswith(" " + prefix) for o in places):
+                longer.append(k)
+        if len(longer) == 1:
+            merge([short, longer[0]])
+    # "sales counter area" / "main sales counter": same head after dropping these two words.
+    heads: dict[str, list[str]] = {}
+    for k in places:
+        head = re.sub(r"^main | area$", "", labels[k])
+        if " " in head:
+            heads.setdefault(head, []).append(k)
+    for group in heads.values():
+        merge(group)
+
+    for generic, specific, certain in object_links({k: meta[k] for k in live}, claims):
+        if certain:
+            aliases[generic] = specific
+
+    # Flatten chains so edges always point at a node that exists.
+    for k in list(aliases):
+        while aliases[k] in aliases:
+            aliases[k] = aliases[aliases[k]]
+    return aliases, dropped

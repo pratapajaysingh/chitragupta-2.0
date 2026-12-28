@@ -129,6 +129,9 @@ def _render_report_dict(
     generated_at: str,
 ) -> dict:
     """Assemble the complete report as a JSON-serializable dict."""
+    canonical = {e["id"]: e["entities"] for e in network_data.get("events", [])}
+    vault_data = dict(vault_data, claims=[dict(c, entities=canonical.get(c.get("claim_id"), c.get("entities", [])))
+                                          for c in vault_data["claims"]])
     evidence = vault_data["evidence"]
     claims = vault_data["claims"]
     flags_survived = vault_data["flags_survived"]

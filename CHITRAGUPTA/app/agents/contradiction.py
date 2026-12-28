@@ -10,6 +10,7 @@ from __future__ import annotations
 import itertools
 import hashlib
 from .media_review import compare_written_claim
+from .compat import compatible_reason, location_hierarchy
 from ..llm import LLMError
 from .. import llm as llm_client
 import logging
@@ -108,6 +109,7 @@ def _detect_conflicts(claims: list[dict], max_travel_minutes: int) -> list[dict]
     conflicts: list[dict] = []
     seen_pairs: set[frozenset] = set()
 
+    hierarchy = location_hierarchy(claims)
     for ca, cb in itertools.combinations(claims, 2):
         pair_key = frozenset([ca["claim_id"], cb["claim_id"]])
         if pair_key in seen_pairs:
@@ -121,14 +123,14 @@ def _detect_conflicts(claims: list[dict], max_travel_minutes: int) -> list[dict]
 
         # --- Time conflict: same entity, overlapping timestamps, different places ---
         found = _check_time_conflict(ca, cb, max_travel_minutes)
-        if found:
+        if found and not compatible_reason(ca, cb, hierarchy, same_time=True):
             conflicts.append({**found, "claim_a": ca["claim_id"], "claim_b": cb["claim_id"]})
             seen_pairs.add(pair_key)
             continue
 
         # --- Place conflict: same entity at two different places at same time ---
         found = _check_place_conflict(ca, cb)
-        if found:
+        if found and not compatible_reason(ca, cb, hierarchy, same_time=True):
             conflicts.append({**found, "claim_a": ca["claim_id"], "claim_b": cb["claim_id"]})
             seen_pairs.add(pair_key)
             continue
@@ -195,6 +197,30 @@ def _check_departure_conflict(ca: dict, cb: dict) -> dict | None:
     return None
 
 
+_APPROX = re.compile(r"\b(?:approximately|approx\.?|about|around|roughly)\b", re.I)
+_CLOCKS = re.compile(r"\b([01]?\d|2[0-3]):([0-5]\d)\b")
+_APPROX_TOLERANCE_MINUTES = 5
+
+
+def _qualify_times(text_a: str, text_b: str, description: str) -> str | None:
+    """Keep an approximate time gap out of a conflict. None means nothing else differs."""
+    a, b = ([(h, m) for h, m in _CLOCKS.findall(t)] for t in (text_a, text_b))
+    if len(a) != 1 or len(b) != 1 or not (_APPROX.search(text_a) or _APPROX.search(text_b)):
+        return description
+    gap = abs((int(a[0][0]) * 60 + int(a[0][1])) - (int(b[0][0]) * 60 + int(b[0][1])))
+    if gap > _APPROX_TOLERANCE_MINUTES:
+        return description
+    carried = re.compile(r"\b(?:carrying|carried|holding)\b[^.;]*?\b(cooler|container|box|bag)\b", re.I)
+    for one, other in ((text_a, text_b), (text_b, text_a)):
+        held = carried.search(one)
+        if held and re.search(rf"\b(?:without|no)\b[^.;]*?\b{held[1]}\b", other, re.I):
+            return (f"Conflicting accounts: {held[1]} carried vs. no {held[1]}. The stated times "
+                    f"({':'.join(a[0])} and {':'.join(b[0])}, at least one approximate) are within "
+                    "tolerance and are not treated as a conflict.")
+    negation = re.compile(r"\b(?:not|never|no|without)\b|n't\b", re.I)
+    return None if bool(negation.search(text_a)) == bool(negation.search(text_b)) else description
+
+
 async def _compare_claim_pair(ca: dict, cb: dict) -> dict | None:
     """Compare related claims with the configured model, retaining exact quotes."""
     shared = [e for e in _shared_entities(ca, cb) if e.startswith(("PERSON-", "ACC-", "PHONE-", "DEVICE-"))]
@@ -224,7 +250,10 @@ async def _compare_claim_pair(ca: dict, cb: dict) -> dict | None:
         return None
     if qa not in text_a or qb not in text_b:
         return None
-    return {"conflict_type": "semantic", "description": str(data.get("description") or "Opposing evidence claims")[:500],
+    description = _qualify_times(text_a, text_b, str(data.get("description") or "Opposing evidence claims")[:500])
+    if description is None:
+        return None
+    return {"conflict_type": "semantic", "description": description,
             "entities": shared, "quote_a": qa, "quote_b": qb}
 
 
@@ -450,11 +479,14 @@ async def run_contradiction_check(case_id: str, run_id: str, case_state=None) ->
     conflicts = _detect_conflicts(written if case_state is not None else claims, max_travel)
     compared = {frozenset((f["claim_a"], f["claim_b"])) for f in conflicts}
     comparisons = 0
+    hierarchy = location_hierarchy(claims)
     for ca, cb in itertools.combinations(written, 2):
         pair = frozenset((ca["claim_id"], cb["claim_id"]))
         if pair in compared or comparisons >= 100:
             continue
         if not any(e.startswith(("PERSON-", "ACC-", "PHONE-", "DEVICE-")) for e in _shared_entities(ca, cb)):
+            continue
+        if compatible_reason(ca, cb, hierarchy):
             continue
         comparisons += 1
         candidate = await _compare_claim_pair(ca, cb)

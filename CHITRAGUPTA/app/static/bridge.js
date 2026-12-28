@@ -583,7 +583,7 @@
                         if (list) {
                             list.innerHTML = data.events.map(e => `
                                 <div class="ev ${e[4] ? 'c' : ''}">
-                                    <time class="mono text-emerald-400 font-bold">${mode === 'utc' ? e[0] + ' UTC' : e[1]}</time>
+                                    <time class="mono text-emerald-400 font-bold">${mode === 'utc' ? e[0] : e[1]}</time>
                                     ${mode === 'utc' ? `<span class="mono text-slate-500 text-xs ml-1">(${e[1]})</span>` : ''}
                                     <div class="text-sm font-semibold text-white mt-0.5">${e[2]}</div>
                                     <div class="text-xs text-slate-400">Source: <span class="text-blue-400">${e[3]}</span></div>
@@ -1113,7 +1113,7 @@
                         <table class="w-full text-left text-xs border-collapse">
                             <thead>
                                 <tr class="text-slate-400 uppercase text-[10px] tracking-wider border-b border-[#222]">
-                                    <th class="p-2.5">UTC Timestamp</th>
+                                    <th class="p-2.5">Recorded Time</th>
                                     <th class="p-2.5">Verified Event Claim</th>
                                     <th class="p-2.5">Source Evidence</th>
                                     <th class="p-2.5">Confidence</th>

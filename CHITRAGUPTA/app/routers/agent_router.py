@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 import sqlite3
 import urllib.request
 import urllib.error
@@ -425,6 +426,23 @@ def get_agents(
 # Timeline endpoint
 # ---------------------------------------------------------------------------
 
+def _display_time(when: str) -> str:
+    """Convert to UTC only when the value carries a timezone; never assume one."""
+    try:
+        parsed = datetime.fromisoformat(when.replace("Z", "+00:00"))
+    except ValueError:
+        parsed = None
+    if parsed is None or parsed.tzinfo is None:
+        return f"{when} (timezone unknown)"
+    return parsed.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+
+
+def _format_lead(lead: dict) -> list[str]:
+    return [f"  • {lead.get('entity_label', 'Unknown')} ({lead.get('entity_type', 'entity')}) "
+            f"— mentions: {lead.get('claim_count', 0)}, links: {lead.get('degree', 0)}",
+            f"    {lead.get('suggestion', '')}", ""]
+
+
 @router.get("/cases/{case_id}/timeline")
 def get_timeline(
     case_id: str = FPath(..., pattern=r"^CASE-\d{3,}$"),
@@ -478,7 +496,7 @@ def get_timeline(
                     cid = item.get("claim_id")
                     has_conflict = (cid in conflict_claim_ids) if cid else False
                     src = item.get("source_file_id") or "evidence"
-                    events.append([when, when, txt[:200], src, has_conflict])
+                    events.append([_display_time(when), when, txt[:200], src, has_conflict])
         except Exception:
             pass
 
@@ -498,7 +516,7 @@ def get_timeline(
                 if when and txt and fm.get("type") == "claim" and txt not in seen_texts:
                     seen_texts.add(txt)
                     has_conflict = (cid in conflict_claim_ids) if cid else False
-                    events.append([when, when, txt[:200], fm.get("source_file_id", "vault"), has_conflict])
+                    events.append([_display_time(when), when, txt[:200], fm.get("source_file_id", "vault"), has_conflict])
             except Exception:
                 pass
 
@@ -519,15 +537,16 @@ def get_timeline(
         txt = f"{label}: {detail}"[:200]
         if txt not in seen_texts:
             seen_texts.add(txt)
-            events.append([r["created_at"], r["created_at"], txt, "audit", False])
+            events.append([_display_time(r["created_at"]), r["created_at"], txt, "audit", False])
 
     # If no events at all, synthesize a stub
     if not events:
         from ..timeutil import utc_now_iso
         now = utc_now_iso()
-        events.append([now, now, f"Case {case_id} opened", "system", False])
+        events.append([_display_time(now), now, f"Case {case_id} opened", "system", False])
 
-    events.sort(key=lambda e: e[0] or "")
+    # Evidence events first; system audit times are a different clock from case times.
+    events.sort(key=lambda e: (e[3] in ("audit", "system"), e[1] or ""))
 
     return {"case_id": case_id, "events": events}
 
@@ -897,10 +916,11 @@ async def download_report(
     ]
 
     # Section 7 — Investigation Leads
-    lines += ["SECTION 7 — INVESTIGATION LEADS", "-" * 40]
+    lines += ["SECTION 7 — INVESTIGATION LEADS", "-" * 40,
+              "  Ranked by mentions and links only; this is not a measure of guilt.", ""]
     if report["investigation_leads"]:
         for lead in report["investigation_leads"]:
-            lines += [f"  • {lead}", ""]
+            lines += _format_lead(lead)
     else:
         lines += ["  (none)", ""]
 
