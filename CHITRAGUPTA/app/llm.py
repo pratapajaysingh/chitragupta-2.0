@@ -118,19 +118,14 @@ async def chat(
         response = await transport.chat.completions.create(
             model=effective_model,
             messages=messages,  # type: ignore[arg-type]
-            temperature=temperature,
-            stream=True,
-            extra_body={"reasoning_effort": "none"} if "document analyst" in str(messages) else None,
+            stream=False,
         )
-        parts: list[str] = []
-        async for chunk in response:
-            if chunk.choices and chunk.choices[0].delta.content:
-                parts.append(chunk.choices[0].delta.content)
-        return "".join(parts)
+        return response.choices[0].message.content or ""
     except LLMNotConfiguredError:
         raise
     except Exception as exc:
-        logger.error("LLM call failed: %s", exc)
+        detail = getattr(exc, "body", None)
+        logger.error("LLM call failed: %s; provider detail: %s", exc, str(detail)[:1000])
         raise LLMError(f"LLM call failed: {exc}") from exc
     finally:
         await client.close()

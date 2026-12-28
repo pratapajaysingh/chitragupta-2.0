@@ -67,7 +67,8 @@ async def _classify_extraction(
         '  "text": cleaned, concise version of the claim (max 500 chars)\n'
         '  "when": ISO 8601 timestamp if a date/time is mentioned, else null\n'
         '  "confidence": float 0.0-1.0 indicating extraction confidence\n'
-        '  "entities": array of {"type": "<person|account|phone|place|device>", "value": "..."}\n\n'
+        '  "entities": array of {"type": "<person|account|phone|place|device>", "value": "..."}\n'
+        '  "roles": array of {"entity": "exact value from entities", "role": "role stated in evidence"}; use [] when uncertain. Never infer guilt from presence alone.\n\n'
         "Return ONLY the JSON object."
     )
     try:
@@ -174,8 +175,20 @@ async def run_claims_builder(
         if claim_type not in CLAIM_TYPES:
             claim_type = "statement"
 
-        text = str(classified.get("text") or extracted_text)[:4000]
+        proposed_text = str(classified.get("text") or "").strip()
+        # Keep the source wording when a model paraphrase cannot be verified.
+        text = (proposed_text if proposed_text and proposed_text in extracted_text else extracted_text)[:4000]
         when = classified.get("when")
+        if source_ref.startswith("page ") and ", chars " in source_ref:
+            text = extracted_text
+            clock = re.search(r"\b(?:[01]?\d|2[0-3]):[0-5]\d\b", text)
+            when = clock.group() if clock else None
+            if ", speaker " in source_ref:
+                speaker = source_ref.split(", speaker ", 1)[1]
+                classified["entities"] = list(classified.get("entities") or []) + [{"type": "person", "value": speaker}]
+            if ", subject " in source_ref:
+                subject = source_ref.split(", subject ", 1)[1]
+                classified["entities"] = list(classified.get("entities") or []) + [{"type": "person", "value": subject}]
         confidence = classified.get("confidence")
         if confidence is not None:
             try:
@@ -193,6 +206,13 @@ async def run_claims_builder(
             ent_value = str(ent.get("value", "")).strip()
             if ent_type in ENTITY_TYPES and ent_value:
                 entity_refs.append(EntityRef(ent_type, ent_value))
+        known_people = {e.value for e in entity_refs if e.entity_type == "person"}
+        roles = tuple(
+            {"entity": str(item["entity"]), "role": str(item["role"])}
+            for item in (classified.get("roles") or [])
+            if isinstance(item, dict) and item.get("entity") in known_people
+            and isinstance(item.get("role"), str) and item["role"].strip()
+        )
 
         # Allocate claim ID
         claim_id = f"CL-{(i + 1000):04d}"  # Use 1000+ to avoid collisions across runs
@@ -211,6 +231,7 @@ async def run_claims_builder(
                 text=text,
                 when=when,
                 entities=tuple(entity_refs),
+                roles=roles,
                 confidence=confidence,
             )
             writer.write_claim(case_id, claim_input)

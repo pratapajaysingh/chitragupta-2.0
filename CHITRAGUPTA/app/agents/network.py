@@ -11,47 +11,17 @@ from __future__ import annotations
 import logging
 import re
 from collections import defaultdict
-from difflib import SequenceMatcher
 from pathlib import Path
 
 from ..vault.writer import VaultWriter
 from ..vault.notes import parse_note
+from ..vault import naming
 
 logger = logging.getLogger(__name__)
 
 
-_PERSON_PLACEHOLDER_ALIASES = {
-    "person": "PERSON-UNKNOWN",
-    "the person": "PERSON-UNKNOWN",
-    "unknown person": "PERSON-UNKNOWN",
-    "first person": "PERSON-UNKNOWN",
-    "person a": "PERSON-UNKNOWN",
-}
-
-_OBJECT_PLACEHOLDER_ALIASES = {
-    "black mobile phone": "PHONE-BLACK-MOBILE-PHONE",
-    "black mobile pho": "PHONE-BLACK-MOBILE-PHONE",
-}
-
-
 def _canonical_entity_key(key: str, label: str = "") -> str:
-    """Return one stable key for common placeholder aliases.
-
-    These labels are not identities. They are different LLM renderings of the
-    same unnamed suspect, so they should share one graph node. Named people
-    are deliberately left untouched.
-    """
-    value = re.sub(r"\s+", " ", (label or key).strip().lower())
-    if value.startswith("person-"):
-        value = value.replace("person-", "", 1).replace("-", " ")
-    if value in _PERSON_PLACEHOLDER_ALIASES:
-        return _PERSON_PLACEHOLDER_ALIASES[value]
-    if value in _OBJECT_PLACEHOLDER_ALIASES:
-        return _OBJECT_PLACEHOLDER_ALIASES[value]
-    if value.startswith("phone-"):
-        phone_label = value.replace("phone-", "", 1).replace("-", " ")
-        if phone_label in _OBJECT_PLACEHOLDER_ALIASES:
-            return _OBJECT_PLACEHOLDER_ALIASES[phone_label]
+    """Keep the vault's stable identifier; a mention alone proves no identity."""
     return key
 
 
@@ -63,7 +33,7 @@ def _entity_text(value: str) -> str:
 
 
 def _dynamic_aliases(entity_meta: dict[str, dict]) -> dict[str, str]:
-    """Cluster near-identical labels without merging distinct typed entities."""
+    """Merge only exact, distinctive labels of the same entity type."""
     aliases: dict[str, str] = {}
     representatives: list[tuple[str, str, str]] = []
     for key, meta in entity_meta.items():
@@ -74,22 +44,10 @@ def _dynamic_aliases(entity_meta: dict[str, dict]) -> dict[str, str]:
         for rep_key, rep_text, rep_type in representatives:
             if etype != rep_type or not normalized or not rep_text:
                 continue
-            # A generic place mention such as "shop" or "store" should be
-            # attached to a specific place already present in the same case.
-            generic_places = {"shop", "store", "the shop", "the store"}
-            if etype == "place" and (normalized in generic_places or rep_text in generic_places):
-                match = rep_key
-                if normalized not in generic_places and rep_text in generic_places:
-                    representatives = [
-                        (key if k == rep_key else k, normalized if k == rep_key else t, et if k == rep_key else et)
-                        for k, t, et in representatives
-                    ]
-                break
-            similarity = SequenceMatcher(None, normalized, rep_text).ratio()
-            token_overlap = set(normalized.split()) == set(rep_text.split())
-            # Exact token sets catch truncation/reordering; fuzzy matching is
-            # limited to very close labels to avoid merging real people.
-            if token_overlap or similarity >= 0.92:
+            generic = {"person", "unknown person", "the person", "shop", "store", "the shop", "the store"}
+            if normalized in generic or rep_text in generic:
+                continue
+            if normalized == rep_text and len(normalized) >= 6:
                 match = rep_key
                 break
         if match:
@@ -160,7 +118,7 @@ def _load_vault_data(case_id: str) -> tuple[list[dict], list[dict]]:
     return claims, entities
 
 
-def _build_graph(claims: list[dict], entities: list[dict]) -> tuple[dict, list]:
+def _build_graph(claims: list[dict], entities: list[dict]) -> tuple[dict, list, dict]:
     """
     Build a co-occurrence graph from vault data.
 
@@ -208,6 +166,21 @@ def _build_graph(claims: list[dict], entities: list[dict]) -> tuple[dict, list]:
             if canonical not in claim_entities:
                 claim_entities.append(canonical)
         claim_id = claim.get("claim_id", "")
+        for role_item in claim.get("roles") or []:
+            if not isinstance(role_item, dict):
+                continue
+            try:
+                role_key = naming.entity_key("person", str(role_item.get("entity", "")))
+            except ValueError:
+                continue
+            role_key = dynamic_aliases.get(role_key, role_key)
+            if role_key in claim_entities and role_key in entity_meta:
+                role = str(role_item.get("role") or "").strip()
+                if role:
+                    entity_meta[role_key].setdefault("role_evidence", []).append({
+                        "role": role, "claim_id": claim_id,
+                        "source_file_id": claim.get("source_file_id"),
+                    })
 
         # Ensure all entities appear as nodes
         for ent_key in claim_entities:
@@ -240,18 +213,26 @@ def _build_graph(claims: list[dict], entities: list[dict]) -> tuple[dict, list]:
             "target": k[1],
             "weight": w,
             "claims": edge_claims[k],
-            "relation": max(edge_relations[k], key=edge_relations[k].get),
+            "relation": max(
+                (r for r in edge_relations[k] if r != "mentioned_together"),
+                key=edge_relations[k].get,
+                default="mentioned_together",
+            ),
             "relation_counts": dict(edge_relations[k]),
+            "evidence_level": (
+                "explicit_relation"
+                if any(r != "mentioned_together" for r in edge_relations[k])
+                else "co_occurrence"
+            ),
         }
         for k, w in edge_weights.items()
     ]
 
-    return entity_meta, edges
+    return entity_meta, edges, dynamic_aliases
 
 
-def _build_events(claims: list[dict], entity_meta: dict, edges: list) -> list[dict]:
+def _build_events(claims: list[dict], entity_meta: dict, aliases: dict[str, str]) -> list[dict]:
     """Expose source-backed claims as events without inventing actions."""
-    alias_lookup = {key: key for key in entity_meta}
     events = []
     for claim in claims:
         text = str(claim.get("text") or "").strip()
@@ -259,8 +240,8 @@ def _build_events(claims: list[dict], entity_meta: dict, edges: list) -> list[di
             continue
         entity_ids = []
         for raw in claim.get("entities") or []:
-            key = _canonical_entity_key(str(raw))
-            if key in alias_lookup and key not in entity_ids:
+            key = aliases.get(str(raw), str(raw))
+            if key in entity_meta and key not in entity_ids:
                 entity_ids.append(key)
         events.append({
             "id": claim.get("claim_id"),
@@ -422,8 +403,8 @@ async def run_network_analysis(case_id: str) -> dict:
     """
     claims, entities = _load_vault_data(case_id)
 
-    entity_meta, edges = _build_graph(claims, entities)
-    events = _build_events(claims, entity_meta, edges)
+    entity_meta, edges, aliases = _build_graph(claims, entities)
+    events = _build_events(claims, entity_meta, aliases)
     degree = _compute_degree_centrality(entity_meta, edges)
     suspiciousness = _compute_suspiciousness(entity_meta, degree, edges)
     clusters = _find_clusters(entity_meta, edges)

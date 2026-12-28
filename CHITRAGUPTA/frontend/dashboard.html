@@ -685,7 +685,7 @@
             const svg = document.getElementById('network-svg');
             const linesHTML = edges.map(e =>
                 `<line x1="${nodes[e[0]][1]}" y1="${nodes[e[0]][2]}" x2="${nodes[e[1]][1]}" y2="${nodes[e[1]][2]}"
-                      stroke="${e[2] ? '#ff4d5e' : '#1a2d4a'}" stroke-width="${e[2] ? 3 : 2}" ${e[2] ? 'stroke-dasharray="6 4"' : ''}/>`
+                      stroke="${e[2] ? '#ff4d5e' : '#1a2d4a'}" stroke-width="${e[2] ? 3 : 2}" stroke-opacity="${edgeLevels[e[3] || 0] === 'co_occurrence' ? 0.35 : 0.9}" ${e[2] || edgeLevels[e[3] || 0] === 'co_occurrence' ? 'stroke-dasharray="6 4"' : ''}><title>${edgeLabels[e[3] || 0] || 'co-occurrence'}</title></line>`
             ).join('');
             const nodesHTML = nodes.map((n, i) =>
                 `<g class="node" onclick="pickNode(${i})">
@@ -726,7 +726,7 @@
                 }
                 const data = {
                     nodes: nodes.map((n, i) => ({ id: i, name: n[0], type: n[3], val: n[4] })),
-                    links: edges.map((e, i) => ({ source: e[0], target: e[1], conflict: !!e[2], label: edgeLabels[i] || '' }))
+                    links: edges.map((e, i) => ({ source: e[0], target: e[1], conflict: !!e[2], weak: edgeLevels[i] === 'co_occurrence', label: edgeLabels[i] || '' }))
                 };
                 if (!graph3D) {
                     graph3D = ForceGraph3D()(el)
@@ -767,6 +767,7 @@
         // Backend /cases/{id}/graph returns { nodes:[{id,label,type,...}], edges:[{source,target,...}] }
         const typeMap = { person: 'p', account: 'a', device: 'd', phone: 'd', location: 'l', place: 'l', unknown: 'p' };
         let edgeLabels = [];
+        let edgeLevels = [];
         let graphEvents = [];
         let graphNodeIds = [];
 
@@ -791,12 +792,15 @@
                 ];
             });
             const valid = g.edges.filter(e => idx[e.source] !== undefined && idx[e.target] !== undefined);
-            edges = valid.map(e => {
+            edges = valid.map((e, i) => {
                 const r = [idx[e.source], idx[e.target]];
                 if (e.conflict || /conflict/i.test(e.label || '')) r.push(1);
+                else r.push(0);
+                r.push(i);
                 return r;
             });
             edgeLabels = valid.map(e => e.relation || e.label || '');
+            edgeLevels = valid.map(e => e.evidence_level || 'co_occurrence');
             graphEvents = Array.isArray(g.events) ? g.events : [];
             return true;
         }

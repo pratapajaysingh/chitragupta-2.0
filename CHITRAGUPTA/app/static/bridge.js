@@ -787,7 +787,7 @@
                                             fill-opacity="0.85"
                                             ${n.radius >= 18 ? 'stroke="#fff" stroke-width="2"' : ''}/>
                                     <text x="${n.x}" y="${n.y + n.radius + 14}" text-anchor="middle" class="text-[10px] fill-slate-300 font-semibold select-none">
-                                        ${(n.label || n.id).substring(0, 16)}
+                                        ${String(n.label || n.id).replace(/[&<>"']/g, ch => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[ch]))}
                                     </text>
                                 </g>
                             `).join('');

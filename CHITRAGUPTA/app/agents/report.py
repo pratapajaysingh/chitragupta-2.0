@@ -155,7 +155,7 @@ def _render_report_dict(
             "contradictions_survived": len(flags_survived),
             "contradictions_explained": len(flags_explained),
             "contradictions_pending_review": len(flags_pending),
-            "total_entities_identified": len(entities),
+            "total_entities_identified": network_data.get("summary", {}).get("total_entities", 0),
         },
 
         # Section 2: Evidence Inventory

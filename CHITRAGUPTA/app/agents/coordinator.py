@@ -177,6 +177,8 @@ async def _run_pipeline(case_id: str, run_id: str, user_id: str) -> None:
         try:
             case_state = {}
             claim_ids = await run_claims_builder(case_id, run_id, user_id, case_state)
+            if not claim_ids:
+                raise ValueError("Analysis incomplete: no usable claims were produced.")
             case_state["extraction_warnings"] = [
                 {"file_id":r["file_id"], "source_ref":r["source_ref"], "message":r["extracted_text"]}
                 for r in all_extractions if r["extracted_text"].startswith("[") and r["extracted_text"].endswith("]")
