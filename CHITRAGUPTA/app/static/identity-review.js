@@ -122,7 +122,7 @@
             const head = el('h3', 'text-sm font-bold text-white mb-2', 'Identity check');
             const body = data.questions.length
                 ? data.questions.map(q => card(caseId, q))
-                : [el('p', 'text-xs text-slate-400', 'No identity questions. Every similar name is resolved.')];
+                : [el('p', 'text-xs text-slate-400', 'No open identity questions. Separate records may still refer to the same entity.')];
             panel.replaceChildren(head, ...body);
             return true;
         } catch (err) {

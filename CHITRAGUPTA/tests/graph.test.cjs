@@ -45,3 +45,20 @@ for (const count of [5, 27]) {
         assert.equal(window._currentGraphEdges.length, count - 1);
     });
 }
+
+test('Disputed claims remain visible without co-occurrences', async () => {
+    const nodes = [{id: 'P', label: 'A < B', type: 'person'}];
+    const disputes = {
+        nodes: ['A','B'].map(id => ({id, label: id, type: 'claim'})),
+        edges: [{source:'A', target:'B', conflict:true, relation:'contradicts', evidence_level:'conflict'},
+                {source:'P', target:'A', directed:true, relation:'stated', evidence_level:'explicit_relation'}]
+    };
+    global.fetch = async () => ({ok:true, json:async () => ({nodes, edges:[], disputes})});
+    toggle.checked = false;
+    await window.loadGraph();
+    assert.match(svg.innerHTML, /contradicts/);
+    assert.match(svg.innerHTML, /stroke-dasharray/);
+    assert.match(svg.innerHTML, /marker-end/);
+    assert.match(svg.innerHTML, /A &lt; B/);
+    assert.equal(window._currentGraphNodes.length, 3);
+});

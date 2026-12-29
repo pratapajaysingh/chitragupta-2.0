@@ -21,7 +21,8 @@ from ..vault.notes import parse_note
 from ..db import get_connection
 from ..case_metadata import display_name
 from .network import run_network_analysis
-from .timeline import expand_events
+from .timeline import approximate, expand_events
+from .findings import effective_verdict, findings
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +67,7 @@ def _load_all_vault_data(case_id: str, case_state: dict | None = None) -> dict:
             try:
                 text = md_file.read_text(encoding="utf-8")
                 fm, _ = parse_note(text)
-                if fm.get("type") == "claim":
+                if fm.get("type") == "claim" and fm.get("status") != "stale":
                     result["claims"].append(fm)
             except Exception:
                 pass
@@ -84,7 +85,9 @@ def _load_all_vault_data(case_id: str, case_state: dict | None = None) -> dict:
                 text = md_file.read_text(encoding="utf-8")
                 fm, _ = parse_note(text)
                 if fm.get("type") == "flag":
-                    verdict = fm.get("skeptic_verdict")
+                    if fm.get("status") == "stale":
+                        continue
+                    verdict = effective_verdict(fm)
                     if verdict == "survived":
                         result["flags_survived"].append(fm)
                     elif verdict == "explained_away":
@@ -202,6 +205,7 @@ def _render_report_dict(
                 "speaker": event["speaker"],
                 "event_status": event["event_status"],
                 "part": event["part"],
+                "approximate": approximate(event),
                 "claim_type": c.get("claim_type", ""),
                 "text": event["text"],
                 "source_file_id": c.get("source_file_id", ""),
@@ -265,6 +269,8 @@ def _render_report_dict(
                 "flag_id": f.get("flag_id", ""),
                 "conflict_type": f.get("conflict_type", ""),
                 "description": f.get("description", ""),
+                "claim_a": f.get("claim_a"),
+                "claim_b": f.get("claim_b"),
             }
             for f in flags_pending
         ],
@@ -284,6 +290,7 @@ def _render_report_dict(
         "top_entities": network_data.get("nodes", [])[:10],
     }
 
+    report["findings"] = findings(report)
     return report
 
 
@@ -311,8 +318,7 @@ async def run_report_generation(case_id: str, case_state: dict | None = None) ->
         if case_state.get("analysis_errors"):
             report["analysis_status"] = "partial"
             report["unverified"] = case_state["analysis_errors"]
-    report_json = json.dumps(report, sort_keys=True, ensure_ascii=False)
-    report_hash = hashlib.sha256(report_json.encode("utf-8")).hexdigest()
+    report_hash = _digest(report)
     report["report_hash_sha256"] = report_hash
 
     logger.info(
@@ -324,3 +330,38 @@ async def run_report_generation(case_id: str, case_state: dict | None = None) ->
     )
 
     return report
+
+
+def _digest(report):
+    body = json.dumps(report, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+
+async def current_report(case_id, saved):
+    """Project current identity decisions only onto the same published evidence."""
+    if not saved:
+        return await run_report_generation(case_id)
+    if saved.get("case_id") != case_id or not saved.get("all_claims"):
+        return saved
+    original = dict(saved)
+    digest = original.pop("report_hash_sha256", None)
+    if not digest or _digest(original) != digest:
+        raise ValueError("Stored report hash mismatch")
+    state = saved.get("global_case_state")
+    fresh = await run_report_generation(case_id, state)
+
+    def sources(report):
+        return ({(c["claim_id"], c["source_file_id"], c.get("source_ref"), c["text"], c.get("when"))
+                 for c in report["all_claims"]},
+                {(e["file_id"], e.get("sha256")) for e in report["evidence_inventory"]},
+                {f["flag_id"] for group in ("survived", "pending", "dismissed")
+                 for f in report.get("contradictions_" + group, [])})
+
+    if sources(fresh) != sources(saved):
+        return saved
+    if saved.get("analysis_status") == "partial":
+        fresh.update(analysis_status="partial", unverified=saved.get("unverified", []))
+    fresh.pop("report_hash_sha256")
+    fresh["original_report_hash"] = digest
+    fresh["report_hash_sha256"] = _digest(fresh)
+    return fresh

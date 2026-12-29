@@ -39,6 +39,11 @@ def expand_events(claim: dict) -> list[dict]:
     return events
 
 
+def approximate(event: dict) -> bool:
+    return bool(re.search(r"\b(?:about|approximately|around|roughly|circa|approx\.?)\s+" +
+                          re.escape(str(event.get("when"))) + r"\b", event["text"], re.I))
+
+
 def event_label(event: dict) -> str:
     tags = []
     text = event["text"]
@@ -58,7 +63,8 @@ def event_label(event: dict) -> str:
             split = _SCHEDULED.search(text, clocks[0].end())
             if split:
                 if first:
-                    return re.split(r"(?<=[a-z]) (?=A |An |The )", text[:clocks[0].end()])[-1]
+                    context = re.sub(r"\s+(?:at|by|for)\s*$", "", text[:clocks[1].start()], flags=re.I)
+                    return context.rstrip()
                 text = text[split.end():].strip()
     if event.get("event_status") == "scheduled":
         tags.append("[SCHEDULED - not confirmed as completed]")

@@ -837,7 +837,35 @@
         };
 
         // --- Load & Render Network Graph directly to DOM ---
-        const nodeColors = { p: "#3b8cff", a: "#27e08a", d: "#9b7bff", l: "#f2b84b" };
+        const graphText = window.graphText = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+
+        // Swap grid positions to shorten strong links while keeping labels separated.
+        function positionNodes(nodes, edges, columns) {
+            const slots = nodes.map((_, i) => ({x: 100 + (i % columns) * 192, y: 68 + Math.floor(i / columns) * 132}));
+            const indices = new Map(nodes.map((n, i) => [n.id, i]));
+            const links = nodes.map(() => []);
+            for (const e of edges) {
+                const a = indices.get(e.source), b = indices.get(e.target);
+                if (a == null || b == null || e.evidence_level === 'co_occurrence') continue;
+                const weight = e.conflict ? 5 : 1;
+                links[a].push([b, weight]);
+                links[b].push([a, weight]);
+            }
+            const cost = i => links[i].reduce((sum, [j, w]) => sum + w * Math.hypot(
+                slots[i].x - slots[j].x, slots[i].y - slots[j].y) ** 2, 0);
+            if (nodes.length <= 100) {
+                for (let pass = 0; pass < 3; pass++) {
+                    for (let i = 0; i < nodes.length; i++) {
+                        for (let j = i + 1; j < nodes.length; j++) {
+                            const before = cost(i) + cost(j);
+                            [slots[i], slots[j]] = [slots[j], slots[i]];
+                            if (cost(i) + cost(j) >= before) [slots[i], slots[j]] = [slots[j], slots[i]];
+                        }
+                    }
+                }
+            }
+            return nodes.map((n, i) => ({...n, ...slots[i], radius: Math.min(18, 10 + (n.degree || 1))}));
+        }
 
         async function loadGraph() {
             try {
@@ -846,9 +874,14 @@
                 const res = await apiFetch(`/cases/${activeCaseId}/graph`);
                 if (res.ok) {
                     const graph = await res.json();
+                    if (graph.disputes) {
+                        graph.nodes = graph.nodes.concat(graph.disputes.nodes);
+                        graph.edges = graph.edges.concat(graph.disputes.edges);
+                    }
                     if (caseId !== activeCaseId) return;
                     if (graph.nodes && graph.nodes.length > 0) {
                         window._currentGraphNodes = graph.nodes;
+                        window._graphEvents = graph.events || [];
                         window._currentGraphEdges = graph.edges || [];
 
                         // 1. Sync with dashboard.html's graph data structures
@@ -859,26 +892,27 @@
                         // 2. Render 2D SVG
                         const svg = document.getElementById('network-svg');
                         if (svg) {
-                            const nCols = 4;
-                            const colWidth = 130;
-                            const rowHeight = 110;
-                            const offsetX = 80;
-                            const offsetY = 70;
-
-                            const mappedNodes = graph.nodes.map((n, i) => {
-                                const x = n.x || (offsetX + (i % nCols) * colWidth);
-                                const y = n.y || (offsetY + Math.floor(i / nCols) * rowHeight);
-                                const typeCode = (n.type && n.type[0].toLowerCase()) || 'p';
-                                const radius = n.radius || Math.min(24, Math.max(12, (n.degree || 1) * 3));
-                                return { ...n, x, y, typeCode, radius };
-                            });
+                            const columns = Math.max(2, Math.min(6, Math.ceil(Math.sqrt(graph.nodes.length))));
+                            const mappedNodes = positionNodes(graph.nodes, graph.edges || [], columns);
                             window._currentGraphNodes = mappedNodes;
-
-                            const maxRow = Math.ceil(mappedNodes.length / nCols);
-                            const totalH = Math.max(400, offsetY + maxRow * rowHeight + 40);
-                            svg.setAttribute('viewBox', `0 0 620 ${totalH}`);
-                            svg.style.minHeight = totalH + 'px';
-
+                            const totalH = Math.ceil(mappedNodes.length / columns) * 132 + 26;
+                            svg.setAttribute('viewBox', `0 0 ${columns * 192 + 8} ${totalH}`);
+                            svg.style.minWidth = columns * 156 + 'px';
+                            svg.style.minHeight = Math.min(420, totalH) + 'px';
+                            const pairs = new Map();
+                            const captions = mappedNodes.flatMap(n => [
+                                {x:n.x, y:n.y, half:n.radius + 4, clearance:n.radius + 9},
+                                {x:n.x, y:n.y+n.radius+14, half:Math.min(90, n.label?.length * 3.3 || 30)}
+                            ]);
+                            function edgeCaption(relation, x, y, color) {
+                                const half = relation.length * 2.8;
+                                for (const offset of [0, -15, 15, -30, 30, -45, 45]) {
+                                    if (captions.some(p => Math.abs(x-p.x) < half+p.half && Math.abs(y+offset-p.y) < (p.clearance || 14))) continue;
+                                    captions.push({x, y:y+offset, half});
+                                    return `<text x="${x}" y="${y+offset}" text-anchor="middle" font-size="10" stroke="#10141a" stroke-width="4" paint-order="stroke" fill="${color}">${relation}</text>`;
+                                }
+                                return '';
+                            }
                             // Map edges
                             let linesHTML = '';
                             if (graph.edges && graph.edges.length > 0) {
@@ -890,31 +924,55 @@
                                     const n2 = mappedNodes[targetIdx];
                                     const isConflict = !!e.conflict;
                                     const weak = !isConflict && e.evidence_level !== 'explicit_relation';
+                                    const pair = [sourceIdx, targetIdx].sort().join('-');
+                                    const lane = pairs.get(pair) || 0;
+                                    pairs.set(pair, lane + 1);
+                                    const dx = n2.x - n1.x, dy = n2.y - n1.y, length = Math.hypot(dx, dy) || 1;
+                                    let bend = (lane % 2 ? -1 : 1) * (Math.min(110, length * .18) + 26 * lane);
+                                    // Route the curve clear of intermediate nodes. Its offset at t is 2t(1-t) times the bend.
+                                    if (!weak && mappedNodes.length <= 100) {
+                                        const obstacles = mappedNodes.map(n => {
+                                            const t = ((n.x-n1.x)*dx + (n.y-n1.y)*dy) / (length*length);
+                                            const side = ((n.y-n1.y)*dx - (n.x-n1.x)*dy) / length;
+                                            return {t, side, radius:n.radius+9};
+                                        }).filter(p => p.t > 0 && p.t < 1);
+                                        const clear = b => obstacles.every(p => Math.abs(p.side-2*p.t*(1-p.t)*b) > p.radius);
+                                        bend = [bend, -bend, bend*2, -bend*2, 0].find(clear) ?? bend;
+                                    }
+                                    const x = (n1.x + n2.x) / 2 - dy / length * bend;
+                                    const y = (n1.y + n2.y) / 2 + dx / length * bend;
+                                    const end = Math.hypot(n2.x - x, n2.y - y) || 1;
+                                    const tx = n2.x - (n2.x - x) / end * (n2.radius + 3);
+                                    const ty = n2.y - (n2.y - y) / end * (n2.radius + 3);
+                                    const relation = graphText(e.relation || '').replaceAll('_', ' ');
                                     return `
-                                        <path d="M ${n1.x} ${n1.y} L ${n2.x} ${n2.y}" fill="none"
+                                        <g data-from="${sourceIdx}" data-to="${targetIdx}" data-evidence="${e.evidence_level === 'co_occurrence' ? 'weak' : 'strong'}">
+                                        <path d="M ${n1.x} ${n1.y} Q ${x} ${y} ${tx} ${ty}" fill="none"
+                                              ${e.directed ? 'marker-end="url(#direction)"' : ''}
                                               data-from="${sourceIdx}" data-to="${targetIdx}"
                                               data-evidence="${weak && e.evidence_level !== 'uncertain' ? 'weak' : 'strong'}"
                                               stroke="${isConflict ? '#ff4d5e' : e.evidence_level === 'uncertain' ? '#fbbf24' : weak ? '#f2b84b' : '#3b8cff'}"
                                               stroke-width="${isConflict ? 3 : weak ? 1 : 2}"
                                               stroke-opacity="${weak ? 0.55 : 1}"
-                                              ${isConflict || e.evidence_level === 'uncertain' ? 'stroke-dasharray="6 4"' : ''}><title>${String([e.directed ? e.source+' -> '+e.target : '', e.relation, e.evidence_level, ...(e.quotes || []).map(q=>[q.claim_id,q.source_file_id,q.source_ref,q.when,q.text].filter(Boolean).join(' - ')), ...(e.claims || [])].join(' · ')).replaceAll('&','&amp;').replaceAll('<','&lt;')}</title></path>
-                                    `;
+                                              ${isConflict || e.evidence_level === 'uncertain' ? 'stroke-dasharray="6 4"' : ''}><title>${graphText([e.directed ? e.source+' -> '+e.target : '', e.relation, e.evidence_level, ...(e.quotes || []).map(q=>[q.claim_id,q.source_file_id,q.source_ref,q.when,q.text].filter(Boolean).join(' - ')), ...(e.claims || [])].join(' · '))}</title></path>
+                                        ${weak && e.evidence_level !== 'uncertain' ? '' : edgeCaption(relation, (n1.x+n2.x+2*x)/4, (n1.y+n2.y+2*y)/4, isConflict ? '#ff7582' : weak ? '#fbbf24' : '#a0caff')}
+                                        </g>`;
                                 }).join('');
                             }
 
                             let nodesHTML = mappedNodes.map((n, i) => `
                                 <g class="node" onclick="pickNode(${i})">
                                     <circle cx="${n.x}" cy="${n.y}" r="${n.radius}"
-                                            fill="${nodeColors[n.typeCode] || '#3b8cff'}"
+                                            fill="${window.graphColor?.(n.type) || '#3b8cff'}"
                                             fill-opacity="0.85"
                                             ${n.radius >= 18 ? 'stroke="#fff" stroke-width="2"' : ''}/>
-                                    <text x="${n.x}" y="${n.y + n.radius + 14}" text-anchor="middle" class="text-[10px] fill-slate-300 font-semibold select-none">
+                                    <text x="${n.x}" y="${n.y + n.radius + 14}" text-anchor="middle" font-size="12" stroke="#10141a" stroke-width="4" paint-order="stroke" fill="#dee7f2">
                                         ${String(n.label || n.id).replace(/[&<>"']/g, ch => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[ch]))}
                                     </text>
                                 </g>
                             `).join('');
 
-                            svg.innerHTML = linesHTML + nodesHTML;
+                            svg.innerHTML = '<defs><marker id="direction" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><polygon points="0,0 6,3 0,6" fill="#80b7ff"/></marker></defs>' + linesHTML + nodesHTML;
                             const toggle = document.getElementById('show-cooccurrence');
                             const focus = document.getElementById('graph-focus');
                             const previous = focus.value;
@@ -926,7 +984,7 @@
                                 return !focus.value || [from, to].some(i => mappedNodes[i]?.id === focus.value);
                             };
                             function filterLinks() {
-                                svg.querySelectorAll('path[data-evidence]').forEach(path => {
+                                svg.querySelectorAll('g[data-evidence]').forEach(path => {
                                     const {from, to, evidence} = path.dataset;
                                     const level = evidence === 'weak' ? 'co_occurrence' : 'explicit_relation';
                                     path.style.display = window.graphLinkVisible(from, to, level) ? '' : 'none';
@@ -977,26 +1035,15 @@
             if (!n) return;
             const panel = document.getElementById('graph-side-panel');
             if (panel) {
-                const isArray = Array.isArray(n);
-                const label = isArray ? n[0] : (n.label || n.id);
-                const type = isArray ? n[3] : (n.type || 'Entity');
-                const desc = isArray ? n[5] : (n.description || `Entity in case evidence. Centrality degree: ${n.degree || 1}.`);
-                const degree = isArray ? (n[4] > 15 ? 4 : 2) : (n.degree || 1);
-                const claims = isArray ? (n[4] > 15 ? 3 : 1) : (n.claim_count || 1);
-                const susp = !isArray && n.suspiciousness !== undefined ? `<div class="text-amber-400">Suspiciousness Score: ${(n.suspiciousness * 100).toFixed(0)}%</div>` : '';
-
-                panel.innerHTML = `
-                    <div class="flex items-center justify-between mb-2">
-                        <b class="text-sm text-white">${label}</b>
-                        <span class="badge-custom text-[10px] bg-blue-900/40 text-blue-300">${String(type).toUpperCase()}</span>
-                    </div>
-                    <p class="text-xs text-slate-300 mb-2">${desc}</p>
-                    <div class="space-y-1 text-[11px] font-mono">
-                        <div class="text-emerald-400">Claims in Vault: ${claims}</div>
-                        <div class="text-blue-400">Degree Centrality: ${degree}</div>
-                        ${susp}
-                    </div>
-                `;
+                const names = new Map(window._currentGraphNodes.map(node => [node.id, node.label]));
+                const links = window._currentGraphEdges.filter(e => e.source === n.id || e.target === n.id);
+                const events = (window._graphEvents || []).filter(e => e.entities.includes(n.id) || 'CLAIM-' + e.id === n.id);
+                const details = links.filter(e => e.evidence_level !== 'co_occurrence').map(e =>
+                    [names.get(e.source), String(e.relation).replaceAll('_', ' '), names.get(e.target), (e.claims || []).join(', ')].join(' · '));
+                panel.style.whiteSpace = 'pre-wrap';
+                panel.style.overflowWrap = 'anywhere';
+                panel.textContent = [n.label + ' · ' + n.type, n.description, ...details, ...events.map(e =>
+                    [e.id, e.source_file_id, e.source_ref, e.text].filter(Boolean).join(' | '))].filter(Boolean).join('\n\n');
             }
         };
 

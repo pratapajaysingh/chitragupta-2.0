@@ -101,7 +101,8 @@
         .ev.c:before { background: var(--red); }
 
         /* Graph SVG */
-        .graph { display: grid; grid-template-columns: 1fr 280px; gap: 12px; }
+        .graph { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 12px; }
+        .gbox, #graph-side-panel { max-height: 76vh; overflow: auto !important; font-size: 12px; }
         .gbox { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
         svg text { fill: var(--text); font-size: 11px; pointer-events: none; }
         .node { cursor: pointer; }
@@ -266,11 +267,11 @@
 
             <!-- View 4: Network Graph -->
             <section class="view-content" id="v-gr">
-                <h1 class="text-2xl font-black mb-1">Connection Network (Neo4j View)</h1>
-                <p class="text-xs text-slate-400 mb-4">Select any node to view underlying records stored in PostgreSQL.</p>
+                <h1 class="text-2xl font-black mb-1">Evidence network</h1>
+                <p class="text-xs text-slate-400 mb-4">Select a node to inspect its claims and source references.</p>
                 <div class="flex flex-wrap items-center gap-4 text-xs mb-3">
                     <label>Focus <select id="graph-focus" class="bg-slate-900 text-white p-2"><option value="">All entities</option></select></label>
-                    <label><input type="checkbox" id="show-cooccurrence" checked> Show co-occurrences</label>
+                    <label><input type="checkbox" id="show-cooccurrence"> Show co-occurrences</label>
                     <span class="text-blue-400">Blue · Explicit relation</span>
                     <span class="text-amber-400">Amber · Co-occurrence or uncertain link</span>
                 </div>
@@ -280,7 +281,7 @@
                             <button id="gm-3d" onclick="setGraphMode('3d')" class="px-3 py-1 bg-blue-600 text-white">3D</button>
                             <button id="gm-2d" onclick="setGraphMode('2d')" class="px-3 py-1 bg-[#1e1e1e] text-slate-400">2D</button>
                         </div>
-                        <div id="network-3d" style="height:460px;width:100%;"></div>
+                        <div id="network-3d" style="height:520px;width:100%;position:relative;overflow:hidden"></div>
                         <svg id="network-svg" viewBox="0 0 620 400" width="100%" class="w-full h-auto hidden" role="img"></svg>
                     </div>
                     <div class="card" id="graph-side-panel">
@@ -292,7 +293,7 @@
                 <div class="flex items-center space-x-4 mt-3 text-xs text-slate-400">
                     <span class="flex items-center gap-1.5"><i class="w-2.5 h-2.5 rounded-none bg-[#3b8cff] inline-block"></i> Person</span>
                     <span class="flex items-center gap-1.5"><i class="w-2.5 h-2.5 rounded-none bg-[#27e08a] inline-block"></i> Account</span>
-                    <span class="flex items-center gap-1.5"><i class="w-2.5 h-2.5 rounded-none bg-[#9b7bff] inline-block"></i> Phone/Device</span>
+                    <span class="flex items-center gap-1.5"><i class="w-2.5 h-2.5 rounded-none bg-[#9b7bff] inline-block"></i> Phone/Device</span><span style="color:#c084fc">Objects &amp; IDs</span><span style="color:#fb923c">Unidentified person</span><span style="color:#22d3ee">Event</span><span style="color:#fb7185">Claim</span>
                     <span class="flex items-center gap-1.5"><i class="w-2.5 h-2.5 rounded-none bg-[#f2b84b] inline-block"></i> Location</span>
                     <span class="flex items-center gap-1.5"><i class="w-2.5 h-2.5 rounded-none bg-[#ff4d5e] inline-block"></i> Conflict Line</span>
                 </div>
@@ -651,7 +652,8 @@
         // ── Network / Entity Graph ───────────────────────────────────────────────
         let nodes = [];  // never show sample data as case data
         let edges = [];
-        const nodeColors = { p: "#3b8cff", a: "#27e08a", d: "#9b7bff", l: "#f2b84b" };
+        const nodeColors = { p: "#3b8cff", a: "#27e08a", d: "#9b7bff", l: "#f2b84b", o: "#c084fc", e: "#22d3ee", u: "#fb923c", c: "#fb7185" };
+        window.graphColor = type => nodeColors[typeMap[type]] || '#94a3b8';
 
         // Identity questions are asked by the Identity Resolution Agent (static/identity-review.js);
         // answers are saved with the case and applied before the graph is built.
@@ -663,20 +665,20 @@
             const svg = document.getElementById('network-svg');
             if (window.graphLinkVisible && svg.querySelector('.node')) return;
             const linesHTML = edges.map(e =>
-                `<line x1="${nodes[e[0]][1]}" y1="${nodes[e[0]][2]}" x2="${nodes[e[1]][1]}" y2="${nodes[e[1]][2]}"
-                      stroke="${e[2] ? '#ff4d5e' : '#1a2d4a'}" stroke-width="${e[2] ? 3 : 2}" stroke-opacity="${edgeLevels[e[3] || 0] === 'co_occurrence' ? 0.35 : 0.9}" ${e[2] || edgeLevels[e[3] || 0] === 'co_occurrence' ? 'stroke-dasharray="6 4"' : ''}><title>${edgeLabels[e[3] || 0] || 'co-occurrence'}</title></line>`
+                `<line x1="${nodes[e.source][1]}" y1="${nodes[e.source][2]}" x2="${nodes[e.target][1]}" y2="${nodes[e.target][2]}"
+                      stroke="${e.conflict ? '#ff4d5e' : '#1a2d4a'}" stroke-width="${e.conflict ? 3 : 2}" stroke-opacity="${e.level === 'co_occurrence' ? 0.35 : 0.9}" ${e.conflict || e.level === 'co_occurrence' ? 'stroke-dasharray="6 4"' : ''}><title>${window.graphText(e.label || 'co-occurrence')}</title></line>`
             ).join('');
             const nodesHTML = nodes.map((n, i) =>
                 `<g class="node" onclick="pickNode(${i})">
                     <circle cx="${n[1]}" cy="${n[2]}" r="${n[4]}" fill="${nodeColors[n[3]]}" fill-opacity="0.85" ${n[4] >= 20 ? 'stroke="#fff" stroke-width="2"' : ''}/>
-                    <text x="${n[1]}" y="${n[2] + n[4] + 14}" text-anchor="middle">${n[0]}</text>
+                    <text x="${n[1]}" y="${n[2] + n[4] + 14}" text-anchor="middle">${window.graphText(n[0])}</text>
                 </g>`
             ).join('');
             svg.innerHTML = linesHTML + nodesHTML;
         }
 
         // ── 3D graph ─────────────────────────────────────────────────────────────
-        let graph3D = null, graphMode = '3d';
+        let graph3D = null, graphMode = '2d', captionFrame;
         window.graphMode = graphMode;
 
         function setGraphMode(mode) {
@@ -705,23 +707,24 @@
                 }
                 const data = {
                     nodes: nodes.map((n, i) => ({ id: i, name: n[0], type: n[3], val: n[4] })),
-                    links: edges.map((e, i) => ({ source: e[0], target: e[1], conflict: !!e[2],
-                        level: edgeLevels[e[3] ?? i], label: edgeLabels[e[3] ?? i] || '' }))
+                    links: edges.map(edge => ({...edge}))
                         .filter(link => !window.graphLinkVisible || window.graphLinkVisible(
                             link.source, link.target, link.conflict ? 'conflict' : link.level))
                 };
                 if (!graph3D) {
                     graph3D = ForceGraph3D()(el)
                         .backgroundColor('#0b0f14')
-                        .nodeLabel('name')
-                        .nodeColor(n => nodeColors[n.type] || '#3b8cff')
+                        .nodeLabel(n => window.graphText(n.name))
+                        .onEngineStop(() => graph3D.zoomToFit(450, 65))
+                        .linkDirectionalArrowLength(l => l.directed ? 4 : 0)
+                        .nodeColor(n => nodeColors[n.type] || '#94a3b8')
                         .nodeVal(n => (n.val || 10) / 4)
                         .nodeOpacity(0.92)
                         .nodeResolution(20)
                         .linkColor(l => l.conflict ? '#ff4d5e' : l.level === 'explicit_relation' ? '#3b8cff' : '#f2b84b')
                         .linkWidth(l => l.conflict ? 2.5 : 1)
                         .linkOpacity(0.7)
-                        .linkLabel('label')
+                        .linkLabel(link => window.graphText(link.label))
                         .linkDirectionalParticles(l => l.conflict ? 4 : 0)
                         .linkDirectionalParticleWidth(2)
                         .onNodeClick(n => {
@@ -731,7 +734,34 @@
                         });
                 }
                 const w = el.clientWidth || 600;
-                graph3D.width(w).height(460).graphData(data);
+                graph3D.width(w).height(520).graphData(data);
+                el.querySelectorAll('.graph-caption').forEach(label => label.remove());
+                const captions = data.nodes.map(node => {
+                    const label = document.createElement('span');
+                    label.className = 'graph-caption';
+                    label.style.cssText = 'position:absolute;pointer-events:none;font-size:11px;background:#101820db;color:white;padding:2px 4px;transform:translate(-50%,8px);white-space:nowrap';
+                    label.textContent = node.name;
+                    el.append(label);
+                    return label;
+                });
+                cancelAnimationFrame(captionFrame);
+                function positionCaptions() {
+                    if (window.graphMode !== '3d') return;
+                    captionFrame = requestAnimationFrame(positionCaptions);
+                    if (!el.offsetWidth) return;
+                    const occupied = [];
+                    data.nodes.forEach((node, i) => {
+                        const {x, y} = graph3D.graph2ScreenCoords(node.x, node.y, node.z);
+                        const label = captions[i];
+                        label.hidden = !Number.isFinite(x + y) || occupied.some(p => Math.abs(x-p.x)<110 && Math.abs(y-p.y)<20);
+                        if (!label.hidden) {
+                            occupied.push({x,y});
+                            label.style.left = x + 'px';
+                            label.style.top = y + 'px';
+                        }
+                    });
+                }
+                captionFrame = requestAnimationFrame(positionCaptions);
             } catch (err) {
                 console.warn("[Graph 3D] Failed, falling back to 2D:", err);
                 setGraphMode('2d');
@@ -742,14 +772,12 @@
         window.renderNetworkGraph = renderNetworkGraph;
 
         window.addEventListener('resize', () => {
-            if (graph3D && graphMode === '3d') graph3D.width(document.getElementById('network-3d').clientWidth);
+            if (graph3D && window.graphMode === '3d') graph3D.width(document.getElementById('network-3d').clientWidth);
         });
 
         // ── Graph data from LIVE backend ─────────────────────────────────────────
         // Backend /cases/{id}/graph returns { nodes:[{id,label,type,...}], edges:[{source,target,...}] }
-        const typeMap = { person: 'p', account: 'a', device: 'd', phone: 'd', location: 'l', place: 'l', unknown: 'p' };
-        let edgeLabels = [];
-        let edgeLevels = [];
+        const typeMap = { person: 'p', account: 'a', device: 'd', phone: 'd', location: 'l', place: 'l', unknown_person: 'u', event: 'e', claim: 'c', object: 'o', observed_object: 'o', clothing: 'o', vehicle: 'o', storage: 'o', identifier: 'o', credential: 'o' };
         let graphEvents = [];
         let graphNodeIds = [];
 
@@ -768,21 +796,17 @@
                 return [
                     n.label || String(n.id),
                     310 + 250 * Math.cos(ang), 200 + 150 * Math.sin(ang),
-                    typeMap[String(n.type || '').toLowerCase()] || 'p',
+                    typeMap[String(n.type || '').toLowerCase()] || 'unknown',
                     n.size || 10 + Math.min((deg[n.id] || 0) * 3, 14),
                     n.description || n.desc || `Suspiciousness: ${n.suspiciousness ?? 'n/a'}`
                 ];
             });
             const valid = g.edges.filter(e => idx[e.source] !== undefined && idx[e.target] !== undefined);
-            edges = valid.map((e, i) => {
-                const r = [idx[e.source], idx[e.target]];
-                if (e.conflict || /conflict/i.test(e.label || '')) r.push(1);
-                else r.push(0);
-                r.push(i);
-                return r;
-            });
-            edgeLabels = valid.map(e => e.relation || e.label || '');
-            edgeLevels = valid.map(e => e.evidence_level || 'co_occurrence');
+            edges = valid.map(e => ({
+                source: idx[e.source], target: idx[e.target], directed: e.directed,
+                conflict: !!e.conflict || /conflict/i.test(e.label || ''),
+                label: e.relation || e.label || '', level: e.evidence_level || 'co_occurrence'
+            }));
             graphEvents = Array.isArray(g.events) ? g.events : [];
             return true;
         }

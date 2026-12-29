@@ -20,6 +20,8 @@ from ..vault.notes import parse_note
 from ..vault import naming
 from .entity_resolve import object_links, resolve_aliases
 from .identity import resolve_identities
+from .findings import effective_verdict
+from .evidence_graph import UNKNOWN_SIGHTING, recover_context, display_type, dispute_overlay
 
 logger = logging.getLogger(__name__)
 
@@ -37,24 +39,49 @@ def _infer_relation(claim_text: str, left: str, right: str, entity_meta: dict) -
     text = re.split(r"\bbut\b",text)[0]
     if re.search(r"\b(?:not|never|without|denied|scheduled?|schedules|planned|allegedly|may|might|could|cannot|possibly|no)\b", text):
         return "mentioned_together"
+    if entity_meta[left].get("type") == "unknown_person" and entity_meta[right].get("type") == "observed_object":
+        if re.search(r"\b(?:person|individual) (?:in |wearing )?(?:\w+ ){0,4}carrying (?:a|an) ", text):
+            return "reported_carrying"
     labels = [_entity_text(entity_meta[key].get("label", key)) for key in (left, right)]
-    if not all(label and re.search(r"\b" + re.escape(label) + r"\b", text) for label in labels):
+    if not all(entity_meta[k].get("type") == "unknown_person" or
+               (label and re.search(r"\b" + re.escape(label) + r"\b", text))
+               for k, label in zip((left, right), labels)):
         return "mentioned_together"
     actor, target = map(re.escape, labels)
     if entity_meta[left].get("type") == "device" and entity_meta[right].get("type") == "place" and re.search(
             r"\b"+actor+r" (?:opening|opened|exiting|exited) (?:the )?"+target+r"\b",text):
         return "access_logged"
-    for action, kind in ((r"(?:is|was) located (?:in|inside) (?:the )?", "located_in"),
+    if entity_meta[right].get("type") == "unknown_person":
+        if re.search(r"\b" + actor + r" (?:states )?(?:i )?" + UNKNOWN_SIGHTING, text):
+            return "observed"
+    if entity_meta[left].get("type") == "unknown_person":
+        actor = r"(?:person|individual)"
+    if entity_meta[left].get("type") == "unknown_person" and display_type(entity_meta[right]) == "vehicle":
+        if re.search(r"\b" + actor + r" (?:\w+ ){0,9}towards? (?:a |an |the )?" + target + r"\b", text):
+            return "reported_moving_toward"
+    if entity_meta[left].get("type") == "person" and entity_meta[right].get("type") == "place":
+        if re.search(r"\b" + actor + r" (?:remained|stayed) (?:inside|in|at) (?:the )?" + target + r"\b", text):
+            return "reported_presence"
+    for action, kind in ((r"(?:in|wearing) (?:a |an |the )?", "wearing"),
+                         (r"(?:near|beside) (?:the )?", "near"),
+                         (r"(?:labeled|labelled|marked) ", "labelled"),
+                         (r"(?:is|was) located (?:in|inside) (?:the )?", "located_in"),
                          (r"(?:was |is )?assigned to (?:\w+ )?", "assigned_to"),
                          (r"(?:was |is )?(?:visible |stored |kept )?(?:on|in|inside|at) (?:the )?", "located_at"),
                          (r"(?:entered|exited|left|passed) (?:the )?", "movement"),
                          (r"(?:saw|observed|watched) ", "observed")):
+        if kind == "wearing" and (entity_meta[left].get("type") not in ("person", "unknown_person") or display_type(entity_meta[right]) != "clothing"):
+            continue
         if kind == "movement" and entity_meta[right].get("type") != "place":
             continue
         if kind == "observed" and entity_meta[left].get("type") != "person":
             continue
         if re.search(r"\b"+actor+r"\s+"+action+target+r"\b", text):
             return kind
+    if entity_meta[left].get("type") in ("person", "unknown_person") and re.search(
+            r"\b" + actor + r" (?:leave|pass|exit|left|passed|leaving|passing|in|wearing) "
+            r"(?:(?:the|a|an) )?(?:[\w]+ ){1,3}carrying (?:a |an |the )?" + target + r"\b", text):
+        return "reported_carrying"
     if entity_meta[left].get("type") == "person" and re.search(
             r"\b"+actor+r" (?:moved|walked|ran) (?:to|toward|towards) (?:the )?"+target+r" and pushed (?:the )?"+target+r"\b",text):
         return "pushed"
@@ -177,6 +204,7 @@ def _document_roles(claims, entities):
 def _restore_mentions(claims, entities):
     """Restore omitted mentions only when the case has a unique matching name."""
     _document_roles(claims, entities)
+    recover_context(claims, entities)
     names = defaultdict(set)
     # Recover explicitly marked inventory identifiers and unconfirmed descriptions.
     known = {str(e.get("name", "")).casefold(): e["key"] for e in entities if e.get("key")}
@@ -420,6 +448,12 @@ def _build_graph(claims: list[dict], entities: list[dict],
                 actor = roles[match[0].lower()]
                 return entity_meta.get(dynamic_aliases.get(actor,actor),{}).get("label",match[0])
             wording = re.sub(r"\b(?:"+"|".join(map(re.escape,roles))+r")\b",role_label,wording,flags=re.I)
+        for key in claim_entities:
+            if claim.get("source_file_id"):
+                evidence_sets[key].add(claim["source_file_id"])
+            for alias in entity_meta[key].get("aliases", []):
+                if not re.search(r"\b" + re.escape(entity_meta[key]["label"]) + r"\b", wording):
+                    wording = re.sub(r"\b" + re.escape(alias) + r"\b", lambda _: entity_meta[key]["label"], wording)
         # Add edges for all pairs
         for i, e1 in enumerate(claim_entities):
             for e2 in claim_entities[i + 1:]:
@@ -473,10 +507,22 @@ def _build_graph(claims: list[dict], entities: list[dict],
     distinct = {frozenset(dynamic_aliases.get(k, k) for k in (d["entity_a"], d["entity_b"]))
                 for d in decisions or [] if d["decision"] == "different"}
     from .identity import source_disclaimer
+    uncertain_pairs = {}
     for edge in edges:
         left, right = edge["source"], edge["target"]
-        if edge["relation"] == "mentioned_together" and source_disclaimer(left, right, entity_meta, claims):
-            edge.update(relation="identity_unconfirmed", evidence_level="uncertain")
+        if (edge["relation"] in ("mentioned_together", "labelled")
+                and entity_meta[left]["type"] == entity_meta[right]["type"] == "device"
+                and (source_disclaimer(left, right, entity_meta, claims)
+                     or frozenset((left, right)) in distinct and edge["relation"] == "labelled")):
+            pair = frozenset((left, right))
+            if pair in uncertain_pairs:
+                prior = uncertain_pairs[pair]
+                prior["claims"] = sorted(set(prior["claims"] + edge["claims"]))
+                prior["weight"] = len(prior["claims"])
+                edge["claims"] = []
+                continue
+            uncertain_pairs[pair] = edge
+            edge.update(relation="identity_unconfirmed", evidence_level="uncertain", directed_relations=[])
     for generic, specific, certain in object_links(entity_meta, claims):
         if certain or frozenset((generic, specific)) in distinct:
             continue
@@ -495,7 +541,7 @@ def _build_graph(claims: list[dict], entities: list[dict],
     sources = {c.get("claim_id"): {k: c.get(k) for k in ("text","when","source_file_id","source_ref","claim_id")} for c in claims}
     for edge in edges:
         edge["quotes"] = [sources[k] for k in dict.fromkeys(edge["claims"]) if k in sources]
-        edge["directed"] = edge["relation"] in {"access_logged","pushed","placed_in","assaulted","took","carried","assigned_to","located_at","movement","observed"}
+        edge["directed"] = edge["relation"] in {"reported_presence","reported_moving_toward","reported_carrying","wearing","labelled","located_in","access_logged","pushed","placed_in","assaulted","took","carried","assigned_to","located_at","movement","observed"}
     node_ids = {node["id"] for node in entity_meta.values()}
     if len(node_ids) != len(entity_meta) or node_ids.intersection(dynamic_aliases):
         raise ValueError("Duplicate or unresolved canonical graph identity")
@@ -641,7 +687,7 @@ def _lead_suggestion(node_id: str, meta: dict, claims: list[dict], flags: list[d
 
     parts = [f"Claims: {cited}."]
     disputed = [f"{f.get('claim_a')} vs {f.get('claim_b')}" for f in flags
-                if f.get("skeptic_verdict") != "explained_away"
+                if effective_verdict(f) != "explained_away"
                 and {f.get("claim_a"), f.get("claim_b")} & ids]
     if disputed:
         parts.append(f"Disputed: {'; '.join(disputed[:3])}.")
@@ -654,9 +700,9 @@ def _lead_suggestion(node_id: str, meta: dict, claims: list[dict], flags: list[d
         action = f"Get independent corroboration (CCTV or another witness) of {label}'s movements{window}."
     elif etype == "place":
         action = f"Ask for CCTV and entry records covering {label}{window}."
-    elif etype == "device" and "badge" in label.lower():
+    elif etype == "credential" or (etype == "device" and "badge" in label.lower()):
         action = f"Establish who held {label}{window}; compare the raw access log with CCTV."
-    elif etype == "device":
+    elif etype in ("device", "object", "storage", "identifier"):
         action = f"Verify where {label} was{window} (stock record, photo, recovery search)."
     elif etype == "account":
         action = f"Request the statement and transaction history for {label}."
@@ -687,7 +733,11 @@ async def run_network_analysis(case_id: str) -> dict:
     suspiciousness = _compute_suspiciousness(entity_meta, degree, edges)
     clusters = _find_clusters(entity_meta, edges)
     canonical = [dict(c, entities=[aliases.get(e, e) for e in c.get("entities") or []]) for c in claims]
-    leads = _generate_leads(entity_meta, suspiciousness, degree, claims=canonical, flags=_load_flags(case_id))
+    from .snapshot import current_flags
+    flags = current_flags(_load_flags(case_id), claims, {})
+    for meta in entity_meta.values():
+        meta["type"] = display_type(meta)
+    leads = _generate_leads(entity_meta, suspiciousness, degree, claims=canonical, flags=flags)
 
     # Build final node list with all computed properties
     nodes = []
@@ -713,6 +763,7 @@ async def run_network_analysis(case_id: str) -> dict:
             "skipped": sum(1 for n in nodes if n.get("review_status") == "skipped"),
         },
         "events": events,
+        "disputes": dispute_overlay(events, flags, entity_meta),
         "clusters": clusters,
         "suspiciousness": suspiciousness,
         "investigation_leads": leads,

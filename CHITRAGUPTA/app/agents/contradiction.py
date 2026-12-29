@@ -169,7 +169,7 @@ def _check_possession_conflict(ca: dict, cb: dict) -> dict | None:
             if abs(times[0] - times[1]) <= _APPROX_TOLERANCE_MINUTES and any(
                     _APPROX.search(c["text"]) for c in (ca, cb)):
                 return {"conflict_type": "needs_verification", "entities": people,
-                        "description": f"Different observations at {ca['when']} and {cb['when']}. Verify whether possession changed."}
+                        "description": f"Different observations at {ca['when']} and {cb['when']}. Check whether these describe the same event, compare clock accuracy and verify any change in possession."}
         return None
 
     def words(claim):

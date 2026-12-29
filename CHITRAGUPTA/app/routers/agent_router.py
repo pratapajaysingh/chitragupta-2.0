@@ -17,7 +17,8 @@ from ..config import get_settings
 from ..case_metadata import display_name
 import re
 from ..agents.checkpoints import note_files
-from ..agents.timeline import event_label, expand_events
+from ..agents.timeline import approximate, event_label, expand_events
+from ..agents.findings import citation, cited_text, findings
 from ..db import get_db
 from ..vault.writer import VaultWriter
 from ..vault.notes import parse_note
@@ -30,7 +31,7 @@ from ..agents.coordinator import (
 )
 from ..agents.network import run_network_analysis
 from .identity_router import save_identity_decision
-from ..agents.report import run_report_generation
+from ..agents.report import current_report
 
 router = APIRouter(tags=["agents"])
 
@@ -482,7 +483,7 @@ def get_timeline(
         key = (part.get("source_ref"), " ".join(text.casefold().split()), str(when), source, part.get("event_status"), part.get("speaker") or "")
         if when and text and key not in seen_texts:
             seen_texts.add(key)
-            events.append([_display_time(when), when, event_label(part), source,
+            events.append([("~" if approximate(part) else "") + _display_time(when), when, event_label(part), source,
                            cid in conflict_claim_ids])
             event_details[id(events[-1])] = {"claim_id": cid, "source_ref": part.get("source_ref"),
                                              "text": text, "entities": resolved.get(cid, [])}
@@ -785,7 +786,7 @@ async def _load_report(
     if not row:
         raise HTTPException(status_code=404, detail="Case not found")
     try:
-        report = get_analysis_result(case_id) or await run_report_generation(case_id)
+        report = await current_report(case_id, get_analysis_result(case_id))
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Report generation failed: {exc}") from exc
     return row["name"], report
@@ -856,19 +857,29 @@ async def download_report(
         lines += [
             f"  [{ev['file_id']}] {ev['filename']}",
             f"    Status    : {ev['status']}",
-            f"    SHA-256   : {ev['sha256'][:16]}…" if ev.get("sha256") else "    SHA-256   : (none)",
+            f"    SHA-256   : {ev['sha256']}" if ev.get("sha256") else "    SHA-256   : (none)",
             f"    Uploaded  : {ev['uploaded_at']}  by {ev['uploaded_by']}",
             f"    Claims    : {ev['claims_count']}",
             "",
         ]
+
+
+    claims = {c["claim_id"]: c for c in report.get("all_claims", [])}
+    def claim_line(cid):
+        return cited_text(claims[cid]) if cid in claims else str(cid or "Reference unavailable")
+
+    summary = report.get("findings") or findings(report)
+    lines += ["FINDINGS AND LIMITATIONS", "-" * 40, *summary["observations"],
+              "Source qualifications", *(summary["limitations"] or ["No explicit qualifications detected."]),
+              "Disputed observations do not establish identity or responsibility.", ""]
 
     # Section 3 — Timeline
     lines += ["SECTION 3 — TIMELINE OF EVENTS", "-" * 40]
     if report["timeline"]:
         for ev in report["timeline"]:
             lines += [
-                f"  [{_display_time(ev['when'])}] ({ev['claim_type']}) {event_label(ev)}",
-                f"    Source: {ev['source_file_id']}  Confidence: {ev.get('confidence', 'n/a')}",
+                f"  [{'~' if approximate(ev) else ''}{_display_time(ev['when'])}] ({ev['claim_type']}) {event_label(ev)}",
+                f"    Source: {citation(ev)}" + (f"  Confidence: {ev['confidence']}" if ev.get("confidence") is not None else ""),
                 "",
             ]
     else:
@@ -880,10 +891,10 @@ async def download_report(
         for f in report["contradictions_survived"]:
             lines += [
                 f"  [{f['flag_id']}] {f['conflict_type']}",
-                f"    Claim A : {str(f['claim_a'])[:120]}",
-                f"    Claim B : {str(f['claim_b'])[:120]}",
+                f"    Claim A : {claim_line(f['claim_a'])}",
+                f"    Claim B : {claim_line(f['claim_b'])}",
                 f"    Details : {f['description'][:200]}",
-                f"    Verdict : {f['skeptic_verdict']}",
+                f"    Verdict : {f.get('reviewer_decision') or f['skeptic_verdict']}",
                 "",
             ]
     else:
@@ -891,7 +902,8 @@ async def download_report(
 
     lines += ["NEEDS VERIFICATION / PENDING REVIEW", "-" * 40]
     for f in report.get("contradictions_pending") or []:
-        lines += [f"  [{f['flag_id']}] {f['conflict_type']}", f"    {f['description'][:300]}", ""]
+        lines += [f"  [{f['flag_id']}] {f['conflict_type']}", f"    {f['description']}",
+                  *[claim_line(f[k]) for k in ("claim_a", "claim_b") if f.get(k)], ""]
     if not report.get("contradictions_pending"):
         lines += ["  (none)", ""]
 
@@ -920,7 +932,8 @@ async def download_report(
 
     # Section 7 — Investigation Leads
     lines += ["SECTION 7 — INVESTIGATION LEADS", "-" * 40,
-              "  Ranked by mentions and links only; this is not a measure of guilt.", ""]
+              "  Verification tasks address open questions. Activity counts do not establish guilt.", ""]
+    lines += [*summary["verification_tasks"], "", "Entity references ranked by activity"]
     if report["investigation_leads"]:
         for lead in report["investigation_leads"]:
             lines += _format_lead(lead)
@@ -928,7 +941,7 @@ async def download_report(
         lines += ["  (none)", ""]
 
     state = report.get("global_case_state", {})
-    if state:
+    if state.get("media_claims") or state.get("extraction_warnings"):
         lines += ["SECTION 8 — MEDIA SOURCES (elapsed playback time)", "-" * 40]
         for claim in state.get("media_claims", []):
             src = claim["source"]
@@ -938,10 +951,13 @@ async def download_report(
         for warning in state.get("extraction_warnings", []):
             lines.append(f"  Warning: {warning['file_id']} {warning['source_ref']} {warning['message']}")
         lines.append("")
+    lines += ["CLAIM INDEX", "-" * 40, *(cited_text(c) for c in claims.values()), ""]
+    if report.get("original_report_hash"):
+        lines.append(f"Published analysis SHA-256: {report['original_report_hash']}")
     # Footer — tamper-evident hash
     lines += [
         sep,
-        "  TAMPER-EVIDENT REPORT HASH (SHA-256)",
+        "  STRUCTURED REPORT HASH (SHA-256)",
         f"  {report['report_hash_sha256']}",
         sep,
         "",
