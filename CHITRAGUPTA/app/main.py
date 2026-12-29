@@ -55,6 +55,8 @@ app.include_router(ledger_router.router)
 app.include_router(admin_router.router)
 app.include_router(vault_router.router)
 app.include_router(agent_router.router)
+from .routers import identity_router
+app.include_router(identity_router.router)
 from .routers import media_router
 app.include_router(media_router.router)
 

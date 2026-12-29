@@ -1,0 +1,63 @@
+"""Turn claims into timeline events without adding anything the source does not say."""
+
+from __future__ import annotations
+
+import re
+
+_CLOCK = re.compile(r"\b(?:[01]?\d|2[0-3]):[0-5]\d\b")
+_SCHEDULED = re.compile(r"\b(?:schedul\w*|planned|due|expected)\b", re.I)
+
+
+def speaker_of(source_ref: str | None) -> str:
+    found = re.search(r", speaker ([^,]+)", str(source_ref or ""))
+    return found.group(1) if found else ""
+
+
+def expand_events(claim: dict) -> list[dict]:
+    """One event per clock time in a claim; each keeps the claim's full source text."""
+    text = " ".join(str(claim.get("text") or "").split())
+    when = claim.get("when")
+    if not when or not text:
+        return []
+    clocks = list(_CLOCK.finditer(text))
+    base = {"speaker": speaker_of(claim.get("source_ref")), "text": text,
+            "source_ref": claim.get("source_ref")}
+    # A full date-time already names its own instant; do not replace it.
+    if not clocks or not _CLOCK.fullmatch(str(when)):
+        return [dict(base, when=when, event_status="recorded", part="")]
+    events, previous_end = [], 0
+    for number, clock in enumerate(clocks, start=1):
+        lead = text[previous_end:clock.start()]
+        previous_end = clock.end()
+        events.append(dict(
+            base, when=clock.group(),
+            event_status="scheduled" if _SCHEDULED.search(lead) else "recorded",
+            part=f"{number} of {len(clocks)}" if len(clocks) > 1 else "",
+        ))
+    return events
+
+
+def event_label(event: dict) -> str:
+    tags = []
+    text = event["text"]
+    text = re.sub(r"^.*?\|\s*[^|]*\|\s*\d{1,2}\s+\w+\s+\d{4}\s+(?=On\s+\d)", "", text)
+    clocks = list(_CLOCK.finditer(text))
+    if len(clocks) == 2 and event.get("part"):
+        first = event["part"].startswith("1 ")
+        badge = re.search(r"\b(?:badge|card|pass|token)\s+[\w-]+", text, re.I)
+        if badge and re.search(r"\bexit\b", text, re.I):
+            return (text[badge.start():clocks[0].end()] if first else
+                    f"{badge[0]} · exit registered at {clocks[1][0]}")
+        if _SCHEDULED.search(text) and re.search(r"\b(?:created|prepared|issued)\b", text, re.I):
+            split = _SCHEDULED.search(text, clocks[0].end())
+            if split:
+                if first:
+                    return re.split(r"(?<=[a-z]) (?=A |An |The )", text[:clocks[0].end()])[-1]
+                text = text[split.end():].strip()
+    if event.get("event_status") == "scheduled":
+        tags.append("[SCHEDULED - not confirmed as completed]")
+    if event.get("part") and text == event["text"]:
+        tags.append(f"[time {event['part']} in this sentence]")
+    if event.get("speaker") and not text.startswith(event["speaker"] + " states:"):
+        tags.append(f"{event['speaker']}:")
+    return " ".join(tags + [text])

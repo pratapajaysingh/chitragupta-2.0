@@ -526,9 +526,9 @@
 
                         if (stage === 'completed') {
                             clearInterval(interval);
-                            if (badge) badge.textContent = "Analysis Complete ✓";
+                            if (badge) badge.textContent = "Checking entity identities…";
                             if (typeof window.showToast === 'function') {
-                                window.showToast("Autonomous analysis complete! Evidence, claims, graph & contradictions updated.", "success");
+                                window.showToast("Claims ready. Checking graph identities.", "success");
                             }
                             await loadEvidence();
                             await loadAgents();
@@ -539,7 +539,9 @@
                             await loadReport();
                         } else if (stage === 'failed') {
                             clearInterval(interval);
-                            if (badge) badge.textContent = "Analysis Failed";
+                            if (badge) badge.textContent = statusData.error_detail || "Analysis Failed";
+                            await loadFlags();
+                            await loadTimeline('utc');
                             if (typeof window.showToast === 'function') {
                                 window.showToast(`Analysis failed: ${statusData.error_detail || 'Unknown error'}`, 'error');
                             }
@@ -581,14 +583,27 @@
                     if (data.events && data.events.length > 0) {
                         const list = document.getElementById('timeline-list');
                         if (list) {
-                            list.innerHTML = data.events.map(e => `
+                            const unknown = data.events.some(e => String(e[0]).includes('timezone unknown'));
+                            list.innerHTML = (unknown ? '<p class="text-xs text-slate-400">Times without a zone use the original source clock.</p>' : '') + data.events.map((e, i) => (e[3] === 'audit' && (i === 0 || data.events[i - 1][3] !== 'audit')
+                                ? '<h4 class="text-xs font-bold text-slate-400 mt-4 mb-2">SYSTEM / AUDIT ACTIVITY (not incident events)</h4>' : '') + `
                                 <div class="ev ${e[4] ? 'c' : ''}">
-                                    <time class="mono text-emerald-400 font-bold">${mode === 'utc' ? e[0] : e[1]}</time>
-                                    ${mode === 'utc' ? `<span class="mono text-slate-500 text-xs ml-1">(${e[1]})</span>` : ''}
-                                    <div class="text-sm font-semibold text-white mt-0.5">${e[2]}</div>
+                                    <time class="mono text-emerald-400 font-bold">${mode === 'utc' ? String(e[0]).replace(' (timezone unknown)', '') : e[1]}</time>
+                                    <div class="text-sm font-semibold text-white mt-0.5">${String(e[2]).replaceAll('&','&amp;').replaceAll('<','&lt;')}</div>
                                     <div class="text-xs text-slate-400">Source: <span class="text-blue-400">${e[3]}</span></div>
                                 </div>
                             `).join('');
+                            if (data.untimed_context?.length) {
+                                const details = document.createElement('details');
+                                const summary = document.createElement('summary');
+                                summary.textContent = 'Source qualifications without a timestamp';
+                                details.append(summary);
+                                for (const item of data.untimed_context) {
+                                    const quote = document.createElement('p');
+                                    quote.textContent = [item.source_file_id, item.source_ref, item.text].filter(Boolean).join(' · ');
+                                    details.append(quote);
+                                }
+                                list.insertBefore(details, list.querySelector('h4'));
+                            }
                         }
                     }
                 }
@@ -622,27 +637,32 @@
                         container.innerHTML = `
                             <div class="card p-8 text-center text-slate-400">
                                 <i data-lucide="shield-check" class="w-8 h-8 mx-auto mb-2 text-emerald-400"></i>
-                                <h3 class="text-sm font-bold text-white mb-1">No Contradictions Detected</h3>
-                                <p class="text-xs text-slate-500">All evidence claims, timestamps, and locations are consistent across verified documents.</p>
+                                <h3 class="text-sm font-bold text-white mb-1">No flags available</h3>
                             </div>
                         `;
                         if (window.lucide) lucide.createIcons();
                         return;
                     }
 
-                    container.innerHTML = flags.map((f, i) => `
+                    const safe = value => {
+                        const node = document.createElement('span');
+                        node.textContent = String(value ?? '');
+                        return node.innerHTML;
+                    };
+                    const cards = flags.map((f, i) => `
                         <div class="card flag-item">
                             <div class="flex items-center justify-between mb-1">
                                 <h3 class="text-sm font-bold text-white">${f.title || (f.conflict_type ? f.conflict_type.toUpperCase() + ' Mismatch' : 'Contradiction')}</h3>
                                 <span class="badge-custom ${f.skeptic_verdict === 'survived' ? 'text-rose-400 bg-rose-950/40 border border-rose-900/50' : 'text-slate-400 bg-slate-800'} text-[10px]">
-                                    ${f.skeptic_verdict ? f.skeptic_verdict.toUpperCase() : 'PENDING SKEPTIC'}
+                                    ${safe(f.reviewer_decision || f.skeptic_verdict || (f.skeptic_reasoning ? 'Needs verification' : 'Pending Skeptic'))}
                                 </span>
                             </div>
-                            <p class="text-xs text-slate-300 mb-2">${f.description}</p>
+                            <p class="text-xs text-slate-300 mb-2">${safe(f.description)}</p>
+                            ${(f.quotes || []).map(q => `<blockquote class="text-xs mb-2 whitespace-pre-wrap break-words">${safe([q.claim_id,q.source_file_id,q.source_ref,q.when].filter(Boolean).join(' · '))}<br>${safe(q.text || 'Source unavailable')}</blockquote>`).join('')}
                             <details class="text-xs border-t border-[#2a2a2a] pt-2 mt-2" open>
                                 <summary class="text-blue-400 font-bold cursor-pointer">Skeptic Agent Reasoning</summary>
                                 <div class="bg-emerald-950/40 border-l-2 border-emerald-400 p-2.5 rounded-none my-2 text-emerald-200">
-                                    ${f.skeptic_reasoning || 'No reasoning recorded.'}
+                                    ${safe(f.skeptic_reasoning || 'Review incomplete.')}
                                 </div>
                                 <div class="text-slate-400 text-[11px]">
                                     Sources: <span class="text-blue-400">${f.source_a || f.claim_a || 'Evidence Note'}</span> | <span class="text-blue-400">${f.source_b || f.claim_b || 'Evidence Note'}</span>
@@ -657,7 +677,10 @@
                                 </span>
                             </div>
                         </div>
-                    `).join('');
+                    `);
+                    const explained = cards.filter((_, i) => flags[i].skeptic_verdict === 'explained_away');
+                    container.innerHTML = cards.filter((_, i) => flags[i].skeptic_verdict !== 'explained_away').join('') +
+                        (explained.length ? `<details><summary class="cursor-pointer text-slate-400">Compatible claims (${explained.length})</summary>${explained.join('')}</details>` : '');
                 }
             } catch (e) {
                 console.warn("[Chitragupta Bridge] Failed to load flags:", e);
@@ -726,9 +749,14 @@
 
         async function loadGraph() {
             try {
+                const caseId = activeCaseId;
+                if (!caseId || !await window.loadIdentityQuestions(caseId) || caseId !== activeCaseId) return;
                 const res = await apiFetch(`/cases/${activeCaseId}/graph`);
                 if (res.ok) {
                     const graph = await res.json();
+                    if (caseId !== activeCaseId) return;
+                    const badge = document.getElementById('analysis-live-badge');
+                    if (badge && badge.textContent === "Checking entity identities…") badge.textContent = "Analysis Complete ✓";
                     if (graph.nodes && graph.nodes.length > 0) {
                         window._currentGraphNodes = graph.nodes;
                         window._currentGraphEdges = graph.edges || [];
@@ -771,11 +799,14 @@
                                     const n1 = mappedNodes[sourceIdx];
                                     const n2 = mappedNodes[targetIdx];
                                     const isConflict = !!e.conflict;
+                                    const weak = !isConflict && e.evidence_level !== 'explicit_relation';
                                     return `
                                         <line x1="${n1.x}" y1="${n1.y}" x2="${n2.x}" y2="${n2.y}"
-                                              stroke="${isConflict ? '#ff4d5e' : '#1a2d4a'}"
-                                              stroke-width="${isConflict ? 3 : 2}"
-                                              ${isConflict ? 'stroke-dasharray="6 4"' : ''}/>
+                                              data-evidence="${weak && e.evidence_level !== 'uncertain' ? 'weak' : 'strong'}"
+                                              stroke="${isConflict ? '#ff4d5e' : e.evidence_level === 'uncertain' ? '#fbbf24' : weak ? '#48668c' : '#4adeba'}"
+                                              stroke-width="${isConflict ? 3 : weak ? 1 : 2}"
+                                              stroke-opacity="${weak ? 0.55 : 1}"
+                                              ${isConflict || e.evidence_level === 'uncertain' ? 'stroke-dasharray="6 4"' : ''}><title>${String([e.relation, e.evidence_level, ...(e.claims || [])].join(' · ')).replaceAll('&','&amp;').replaceAll('<','&lt;')}</title></line>
                                     `;
                                 }).join('');
                             }
@@ -793,6 +824,21 @@
                             `).join('');
 
                             svg.innerHTML = linesHTML + nodesHTML;
+                            let toggle = document.getElementById('show-cooccurrence');
+                            if (!toggle) {
+                                const label = document.createElement('label');
+                                label.className = 'block text-xs text-slate-300 mb-2';
+                                toggle = document.createElement('input');
+                                toggle.id = 'show-cooccurrence';
+                                toggle.type = 'checkbox';
+                                toggle.checked = true;
+                                label.append(toggle, ' Show co-occurrence in 2D · Green = explicit · Dashed amber = uncertain');
+                                svg.before(label);
+                            }
+                            toggle.onchange = () => svg.querySelectorAll('[data-evidence="weak"]').forEach(line => {
+                                line.style.display = toggle.checked ? '' : 'none';
+                            });
+                            toggle.onchange();
                         }
 
                         // 3. Render 3D if 3D mode is active

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import sqlite3
 from typing import Any
@@ -94,6 +95,7 @@ async def _classify_extraction(
     except llm_client.LLMNotConfiguredError:
         # Fallback: treat as plain statement with no entities
         return {
+            "analysis_error": "Claim classification model unavailable",
             "claim_type": "statement",
             "text": extracted_text[:500],
             "when": None,
@@ -107,6 +109,7 @@ async def _classify_extraction(
             "text": extracted_text[:500],
             "when": None,
             "confidence": 0.3,
+            "analysis_error": "Claim classification quota (429)" if "429" in str(exc) else "Claim classification failed",
             "entities": [],
         }
 
@@ -172,7 +175,8 @@ async def run_claims_builder(
             elif match := re.fullmatch(r"frame (\d+) at (\d+) ms", source_ref):
                 index, ms = map(int, match.groups())
                 claim = MediaClaim(**common, source=dict(modality="video", frame_index=index, start_ms=ms),
-                    event_type="visual_observation", text=extracted_text, confidence=None, model_id="qwen3.5:9b")
+                    event_type="visual_observation", text=extracted_text, confidence=None,
+                    model_id=os.getenv("VISION_MODEL", "qwen3.5:9b"))
                 state["video_claims"].append(claim.model_dump(mode="json"))
             else:
                 continue
@@ -180,6 +184,8 @@ async def run_claims_builder(
 
         # Classify
         classified = await _classify_extraction(extracted_text, source_ref, file_id)
+        if case_state is not None and classified.get("analysis_error"):
+            case_state.setdefault("analysis_errors", []).append(classified["analysis_error"])
 
         claim_type = classified.get("claim_type", "statement")
         if claim_type not in CLAIM_TYPES:
@@ -204,6 +210,14 @@ async def run_claims_builder(
             if ", subject " in source_ref:
                 subject = source_ref.split(", subject ", 1)[1]
                 classified["entities"] = list(classified.get("entities") or []) + [{"type": "person", "value": subject}]
+            # Preserve an explicitly named statement speaker even when the classifier
+            # omitted the speaker entity (common for first-person testimony).
+            if ", speaker " not in source_ref and ", subject " not in source_ref:
+                heading = re.match(r"\s*Statement\s+[A-Z]\s*[-—:]\s*([^\n]+)", extracted_text, re.I)
+                if heading:
+                    named = re.search(r"\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,2})\b", heading.group(1))
+                    if named:
+                        classified["entities"] = list(classified.get("entities") or []) + [{"type": "person", "value": named.group(1)}]
             if source_ref.endswith(", badge use"):
                 classified["entities"] = [e for e in classified.get("entities") or []
                                           if isinstance(e, dict) and str(e.get("type", "")).lower() != "person"]
@@ -267,6 +281,8 @@ async def run_claims_builder(
             logger.debug("Written claim %s for file %s", claim_id, file_id)
         except Exception as exc:
             logger.warning("Failed to write claim %s: %s", claim_id, exc)
+            if case_state is not None:
+                case_state.setdefault("analysis_errors", []).append("Claim storage failed")
 
     merged = build_case_state_graph().invoke(state)
     for item in merged["media_claims"]:

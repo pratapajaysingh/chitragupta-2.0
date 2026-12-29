@@ -217,6 +217,7 @@ async def _run_pipeline(case_id: str, run_id: str, user_id: str) -> None:
         except Exception as exc:
             logger.warning("[run=%s] Skeptic review error: %s", run_id, exc)
             skeptic_results = {}
+            case_state.setdefault("analysis_errors", []).append("Skeptic unavailable")
 
         # --- Stage 5: Report ---
         _update_status(conn, run_id, STATUS_REPORTING)
@@ -230,6 +231,16 @@ async def _run_pipeline(case_id: str, run_id: str, user_id: str) -> None:
 
         # --- Done ---
         _save_result(conn, run_id, report)
+        errors = list(case_state.get("analysis_errors", []))
+        if case_state.get("extraction_warnings") or case_state.get("unreviewed_documents"):
+            errors.append("Some evidence could not be processed")
+        if any(skeptic_results.get(key) in (None, "pending", "error") for key in flag_ids):
+            errors.append("Incomplete Skeptic review")
+        if report.get("error"):
+            errors.append("Report generation failed")
+        if errors:
+            _update_status(conn, run_id, STATUS_FAILED, "Partial analysis: " + ", ".join(dict.fromkeys(errors)))
+            return
         _update_status(conn, run_id, STATUS_COMPLETED)
         logger.info("[run=%s] Pipeline completed for case %s", run_id, case_id)
 

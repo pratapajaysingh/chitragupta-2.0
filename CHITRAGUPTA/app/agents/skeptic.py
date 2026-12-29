@@ -92,10 +92,12 @@ async def _review_quoted(flag: dict, claim_a: str, claim_b: str) -> str:
         reasoning = str(data.get("reasoning") or "").strip()
     except Exception as exc:
         logger.warning("Skeptic review failed for flag %s: %s", flag.get("flag_id"), type(exc).__name__)
+        if "429" in str(exc):
+            flag["review_error"] = "Skeptic quota/rate limit (429)"
         return "pending"
     quoted = (isinstance(qa, str) and isinstance(qb, str) and len(qa.strip()) >= 8
               and len(qb.strip()) >= 8 and qa in claim_a and qb in claim_b)
-    if relation == "compatible":
+    if relation == "compatible" and quoted and reasoning:
         verdict = "explained_away"
     elif relation == "incompatible" and quoted and reasoning:
         verdict = "survived"
@@ -104,7 +106,7 @@ async def _review_quoted(flag: dict, claim_a: str, claim_b: str) -> str:
     quotes = f'A: "{qa[:160]}" | B: "{qb[:160]}" | ' if quoted else ""
     if "within tolerance" in str(flag.get("description", "")):
         reasoning = str(flag["description"])  # do not restate an approximate time gap as a conflict
-    flag["skeptic_reasoning"] = (quotes + reasoning[:600]).replace("<", "").replace(">", "")
+    flag["skeptic_reasoning"] = reasoning
     return verdict
 
 
@@ -112,7 +114,7 @@ async def _review_flag(case_id: str, flag: dict, media=None) -> str:
     """
     Ask the LLM to review a single flag and return the verdict.
 
-    Returns: "survived" | "explained_away"
+    Returns: "survived" | "explained_away" | "pending"
     """
     flag_id = flag["flag_id"]
     conflict_type = flag.get("conflict_type", "unknown")
@@ -130,15 +132,22 @@ async def _review_flag(case_id: str, flag: dict, media=None) -> str:
         if a and b and conflict_type in ("semantic", "time", "place"):
             reason = compatible_reason(a, b, location_hierarchy(claims), same_time=conflict_type != "semantic")
             if reason:
-                flag["skeptic_reasoning"] = f'A: "{claim_a_text[:160]}" | B: "{claim_b_text[:160]}" | {reason}'
+                flag["skeptic_reasoning"] = reason
                 return "explained_away"
+        if conflict_type == "needs_verification":
+            flag["skeptic_reasoning"] = description + " Verify the event and timing against the original sources."
+            return "pending"
+        if conflict_type == "possession" and a and b:
+            flag["skeptic_reasoning"] = (
+                "Opposing possession statements at the same reported time and location. "
+                "Verify witness timing, carrying method and object identity before confirmation.")
+            return "survived"
         if conflict_type == "departure":
             # Deterministic opposite assertions; a model opinion does not remove them.
-            flag["skeptic_reasoning"] = (f'A: "{claim_a_text[:200]}" | B: "{claim_b_text[:200]}" | '
-                                         f"{description} Rule-based match, not reviewed by the model.")
+            flag["skeptic_reasoning"] = f"{description} Rule-based match. Verify the reported departure."
             return "survived"
         if conflict_type == "semantic":
-            return await _review_quoted(flag, claim_a_text[:1000], claim_b_text[:1000])
+            return await _review_quoted(flag, claim_a_text, claim_b_text)
 
     prompt = (
         "You are a skeptical forensic reviewer. Your job is to determine if a detected "
@@ -176,29 +185,19 @@ async def _review_flag(case_id: str, flag: dict, media=None) -> str:
         data = await llm_client.chat_json(messages, temperature=0.1)
         verdict = str(data.get("verdict", "")).lower().strip()
         if verdict not in ("survived", "explained_away"):
-            return "pending" if media is not None else "survived"
+            return "pending"
         reasoning = str(data.get("reasoning", ""))
-        flag["skeptic_reasoning"] = reasoning.replace("<", "").replace(">", "")[:600]
+        flag["skeptic_reasoning"] = reasoning
         logger.info(
             "Flag %s verdict: %s — %s", flag_id, verdict, reasoning[:100]
         )
         return verdict
-    except llm_client.LLMNotConfiguredError:
-        if media is not None:
-            return "pending"
-        logger.info("LLM not configured; defaulting flag %s to 'survived'", flag_id)
-        flag["skeptic_reasoning"] = "Not reviewed by the model. This verdict is a default."
-        return "survived"
     except Exception as exc:
-        if media is not None:
-            return "pending"
-        logger.warning("Skeptic review failed for flag %s: %s", flag_id, exc)
-        flag["skeptic_reasoning"] = "Not reviewed by the model. This verdict is a default."
-        # Check if the raw error contains hints from plain-text output
-        err_msg = str(exc).lower()
-        if "not a genuine" in err_msg or "explained" in err_msg or "reasonable explanation" in err_msg:
-            return "explained_away"
-        return "survived"  # Default to survived on error (conservative)
+        # No model answer means nobody reviewed the flag, so it stays pending.
+        logger.warning("Skeptic review unavailable for flag %s: %s", flag_id, type(exc).__name__)
+        if "429" in str(exc):
+            flag["review_error"] = "Skeptic quota/rate limit (429)"
+        return "pending"
 
 
 async def run_skeptic_review(case_id: str, case_state=None) -> dict[str, str]:
@@ -230,14 +229,21 @@ async def run_skeptic_review(case_id: str, case_state=None) -> dict[str, str]:
         if flag["conflict_type"] in ("audio_statement","video_statement") and observation is None:
             results[flag_id] = "pending"
             continue
-        verdict = await _review_flag(case_id, flag, observation) if observation else await _review_flag(case_id, flag)
-        if verdict == "pending":
+        try:
+            verdict = await _review_flag(case_id, flag, observation) if observation else await _review_flag(case_id, flag)
+        except Exception as exc:
+            logger.warning("Review failed for %s: %s", flag_id, type(exc).__name__)
+            verdict = "pending"
+        if verdict == "pending" and not flag.get("skeptic_reasoning"):
+            if case_state is not None and flag.get("review_error"):
+                case_state.setdefault("analysis_errors", []).append(flag["review_error"])
             results[flag_id] = verdict
             continue
 
         try:
-            writer.set_flag_review(case_id, flag_id, skeptic_verdict=verdict, skeptic_reasoning=flag.get("skeptic_reasoning"))
-            results[flag_id] = verdict
+            writer.set_flag_review(case_id, flag_id, skeptic_verdict=None if verdict == "pending" else verdict,
+                                   skeptic_reasoning=flag.get("skeptic_reasoning"))
+            results[flag_id] = "needs_verification" if verdict == "pending" else verdict
         except Exception as exc:
             logger.warning("Failed to update flag %s verdict: %s", flag_id, exc)
             results[flag_id] = "error"

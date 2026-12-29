@@ -56,12 +56,32 @@ def object_links(meta: dict[str, dict], claims: list[dict]) -> list[tuple[str, s
     return links
 
 
+def person_aliases(keys) -> dict[str, str]:
+    """{"PERSON-dev": "PERSON-dev-malik"} when only one full name starts with that first name."""
+    people = {k for k in keys if k.startswith("PERSON-") and "unknown" not in k.lower()}
+    aliases = {}
+    for short in people:
+        full = [k for k in people if k.startswith(short + "-")]
+        if "-" not in short.removeprefix("PERSON-") and len(full) == 1:
+            aliases[short] = full[0]
+    return aliases
+
+
 def resolve_aliases(meta: dict[str, dict], claims: list[dict]) -> tuple[dict[str, str], set[str]]:
     """Return ({alias id: canonical id}, {ids of incomplete phrases to drop})."""
     text = " ".join(" ".join(str(c.get("text") or "").split()) for c in claims).lower()
     dropped = set()
     for key, m in meta.items():
         label = _words(m["label"])
+        if label.endswith((" driver", " passenger", " owner")) and re.search(
+                re.escape(label) + r"\s+(?:is|was|remains)\s+(?:not named|unknown|unidentified)", text):
+            dropped.add(key)
+        if re.fullmatch(r"(?:(?:a|an|the|unknown) )?(?:person|man|woman)(?: (?:wearing|in) .+)?", label):
+            dropped.add(key)
+        if label in {"him", "her", "he", "she", "they", "them", "it", "his", "hers",
+                     "someone", "somebody", "there", "this", "that", "they themselves"} or re.fullmatch(
+                r"(?:across|along|down|up|opposite|beside|near) (?:the )?(?:road|street|way|hall|corridor)", label):
+            dropped.add(key)
         if label and m["type"] in ("place", "device") and label.split()[-1] in _INCOMPLETE_END:
             dropped.add(key)
 
@@ -83,11 +103,22 @@ def resolve_aliases(meta: dict[str, dict], claims: list[dict]) -> tuple[dict[str
     for group in same.values():
         merge(group)
 
+    merge_people = person_aliases(k for k in live if meta[k]["type"] == "person")
+    aliases.update(merge_people)
+
+    # "reception" and "reception desk" name the same spot.
+    for short in (k for k in live if meta[k]["type"] == "place"):
+        for long in live:
+            if meta[long]["type"] == "place" and labels[long] == labels[short] + " desk":
+                merge([short, long])
+
     # Devices with one identifier: "B-17" and "badge B-17".
     by_id: dict[str, list[str]] = {}
     for k in live:
         ids = _IDENTIFIER.findall(meta[k]["label"])
-        if meta[k]["type"] == "device" and len(ids) == 1:
+        # The model may type one object as device, place or account ("C3", "cabinet C3").
+        if meta[k]["type"] in ("device", "place", "account") and len(ids) == 1 \
+                and _IDENTIFIER.sub("", meta[k]["label"]).count(" ") <= 1:
             by_id.setdefault(ids[0].upper(), []).append(k)
     for ident, group in by_id.items():
         described = [_words(_IDENTIFIER.sub("", meta[k]["label"])) for k in group]

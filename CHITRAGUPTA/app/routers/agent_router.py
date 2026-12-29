@@ -14,6 +14,8 @@ from fastapi.responses import PlainTextResponse
 
 from ..auth import get_current_user, require_roles
 from ..config import get_settings
+import re
+from ..agents.timeline import event_label, expand_events
 from ..db import get_db
 from ..vault.writer import VaultWriter
 from ..vault.notes import parse_note
@@ -23,9 +25,26 @@ from ..agents.coordinator import (
     get_analysis_result,
 )
 from ..agents.network import run_network_analysis
+from ..agents.identity_review import save_decision
 from ..agents.report import run_report_generation
 
 router = APIRouter(tags=["agents"])
+
+
+@router.post("/cases/{case_id}/identity-review")
+def review_identity(
+    case_id: str = FPath(..., pattern=r"^CASE-\d{3,}$"),
+    payload: dict = Body(...),
+    user: dict = Depends(require_roles("admin", "police", "forensic")),
+    conn: sqlite3.Connection = Depends(get_db),
+):
+    if not conn.execute("SELECT 1 FROM cases WHERE case_id = ?", (case_id,)).fetchone():
+        raise HTTPException(status_code=404, detail="Case not found")
+    try:
+        save_decision(case_id, payload["left"], payload["right"], payload["decision"], user["user_id"])
+    except (KeyError, ValueError, TypeError) as exc:
+        raise HTTPException(status_code=400, detail="Invalid identity decision") from exc
+    return {"saved": True}
 
 
 # ---------------------------------------------------------------------------
@@ -465,7 +484,17 @@ def get_timeline(
         raise HTTPException(status_code=404, detail=f"Case {case_id} not found")
 
     events: list[list] = []
-    seen_texts: set[str] = set()
+    seen_texts = set()
+    context = {}
+
+    def add_event(cid, part: dict, source: str) -> None:
+        when, text = part.get("when"), (part.get("text") or "").strip()
+        # Reports and vault notes may contain the same source under different claim IDs.
+        key = (" ".join(text.casefold().split()), str(when), source, part.get("event_status"), part.get("speaker") or "")
+        if when and text and key not in seen_texts:
+            seen_texts.add(key)
+            events.append([_display_time(when), when, event_label(part), source,
+                           cid in conflict_claim_ids])
 
     # Determine which claims have conflicts from the latest run or vault flags
     conflict_claim_ids: set[str] = set()
@@ -482,21 +511,12 @@ def get_timeline(
                     conflict_claim_ids.add(flag["claim_a"])
                 if flag.get("claim_b"):
                     conflict_claim_ids.add(flag["claim_b"])
-            for flag in rdata.get("contradictions_dismissed", []):
-                if flag.get("claim_a"):
-                    conflict_claim_ids.add(flag["claim_a"])
-                if flag.get("claim_b"):
-                    conflict_claim_ids.add(flag["claim_b"])
 
             for item in rdata.get("timeline", []):
-                when = item.get("when")
-                txt = (item.get("text") or "").strip()
-                if when and txt and txt not in seen_texts:
-                    seen_texts.add(txt)
-                    cid = item.get("claim_id")
-                    has_conflict = (cid in conflict_claim_ids) if cid else False
-                    src = item.get("source_file_id") or "evidence"
-                    events.append([_display_time(when), when, txt[:200], src, has_conflict])
+                # Items from newer reports are already one event per time.
+                parts = [item] if "event_status" in item else expand_events(item)
+                for part in parts:
+                    add_event(item.get("claim_id"), part, item.get("source_file_id") or "evidence")
         except Exception:
             pass
 
@@ -510,13 +530,14 @@ def get_timeline(
             try:
                 text = md_file.read_text(encoding="utf-8")
                 fm, _ = parse_note(text)
-                when = fm.get("when")
-                txt = (fm.get("text") or "").strip()
-                cid = fm.get("claim_id")
-                if when and txt and fm.get("type") == "claim" and txt not in seen_texts:
-                    seen_texts.add(txt)
-                    has_conflict = (cid in conflict_claim_ids) if cid else False
-                    events.append([_display_time(when), when, txt[:200], fm.get("source_file_id", "vault"), has_conflict])
+                if fm.get("type") == "claim" and fm.get("status") != "stale":
+                    if not fm.get("when") and re.search(
+                            r"\b(?:cannot|could not|did not see|no document|does not (?:identify|record))\b",
+                            str(fm.get("text") or ""), re.I):
+                        context[(fm.get("source_file_id"), fm.get("text"))] = {
+                            k: fm.get(k) for k in ("source_file_id", "source_ref", "text", "claim_id")}
+                    for part in expand_events(fm):
+                        add_event(fm.get("claim_id"), part, fm.get("source_file_id", "vault"))
             except Exception:
                 pass
 
@@ -548,7 +569,7 @@ def get_timeline(
     # Evidence events first; system audit times are a different clock from case times.
     events.sort(key=lambda e: (e[3] in ("audit", "system"), e[1] or ""))
 
-    return {"case_id": case_id, "events": events}
+    return {"case_id": case_id, "events": events, "untimed_context": list(context.values())}
 
 
 # ---------------------------------------------------------------------------
@@ -691,6 +712,9 @@ def list_flags(
     flags_dir = writer.root / case_id / "flags"
 
     flags = []
+    from ..agents.skeptic import _case_claims
+    sources = {c.get("claim_id"): {field: c.get(field) for field in
+               ("claim_id", "text", "when", "source_file_id", "source_ref")} for c in _case_claims(case_id)}
     if flags_dir.exists():
         for md_file in sorted(flags_dir.glob("*.md")):
             if md_file.name.startswith("."):
@@ -704,7 +728,8 @@ def list_flags(
                         "conflict_type": fm.get("conflict_type"),
                         "claim_a": fm.get("claim_a"),
                         "claim_b": fm.get("claim_b"),
-                        "description": fm.get("description", "")[:300],
+                        "description": fm.get("description", ""),
+                        "quotes": [sources.get(fm.get(field), {}) for field in ("claim_a", "claim_b")],
                         "entities": fm.get("entities", []),
                         "skeptic_verdict": fm.get("skeptic_verdict"),
                         "skeptic_reasoning": fm.get("skeptic_reasoning"),
@@ -870,7 +895,7 @@ async def download_report(
     if report["timeline"]:
         for ev in report["timeline"]:
             lines += [
-                f"  [{ev['when']}] ({ev['claim_type']}) {ev['text']}",
+                f"  [{_display_time(ev['when'])}] ({ev['claim_type']}) {event_label(ev)}",
                 f"    Source: {ev['source_file_id']}  Confidence: {ev.get('confidence', 'n/a')}",
                 "",
             ]
@@ -890,6 +915,12 @@ async def download_report(
                 "",
             ]
     else:
+        lines += ["  (none)", ""]
+
+    lines += ["NEEDS VERIFICATION / PENDING REVIEW", "-" * 40]
+    for f in report.get("contradictions_pending") or []:
+        lines += [f"  [{f['flag_id']}] {f['conflict_type']}", f"    {f['description'][:300]}", ""]
+    if not report.get("contradictions_pending"):
         lines += ["  (none)", ""]
 
     # Section 5 — Contradictions Dismissed

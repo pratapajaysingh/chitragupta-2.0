@@ -151,7 +151,14 @@ async def _extract_pdf(content: bytes, file_id: str) -> list[RawExtraction]:
             if attribution:
                 speaker = attribution.group(1)
                 in_statement = True
-            ref = f"page {number}, chars {match.start()}-{match.end()}"
+            # Drop a heading glued on before "Name states:", so the name appears once.
+            start = match.start()
+            if attribution:
+                opening = re.search(rf"^[ \t]*{re.escape(speaker)} states:", match.group(), re.M)
+                if opening and opening.start():
+                    start += opening.start()
+                    sentence = " ".join(match.group()[opening.start():].split())
+            ref = f"page {number}, chars {start}-{match.end()}"
             if in_statement:
                 ref += ", statement"
             if speaker and re.search(r"\bI\b", sentence):
@@ -334,7 +341,7 @@ async def _extract_video(content: bytes, file_id: str, file_type: str) -> list[R
             ]
             try:
                 data = await media_request(
-                    lambda: llm_client.chat_json(messages, temperature=0.1, model="qwen3.5:9b"),
+                    lambda: llm_client.chat_json(messages, temperature=0.1, model=os.getenv("VISION_MODEL", "qwen3.5:9b")),
                     "VISION_TIMEOUT_SECONDS", os.getenv("LLM_TIMEOUT_SECONDS", "60"))
                 if not isinstance(data, dict) or not isinstance(data.get("text"), str) or not data["text"].strip():
                     raise ValueError("Vision model returned no observation")

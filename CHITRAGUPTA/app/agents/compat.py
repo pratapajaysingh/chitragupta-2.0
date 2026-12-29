@@ -56,6 +56,19 @@ def compatible_reason(a: dict, b: dict, hierarchy: dict[str, str], same_time: bo
     """
     for first, second in ((a, b), (b, a)):
         until_text, other_text = str(first.get("text") or ""), str(second.get("text") or "")
+        if re.search(r"\b(?:cannot|could not|unable to|did not) (?:confirm|read|identify|verify)\b[^.;]*\b(?:label|serial|marking|identity)\b", until_text, re.I) and not _times(first):
+            if re.search(r"\b(?:without|carrying|holding|carried)\b", other_text, re.I):
+                return "Unconfirmed identification does not establish possession at the other observation time."
+        if re.search(r"\b(?:remained|stayed) (?:inside|in)\b.*\buntil\b", until_text, re.I) and re.search(
+                r"\b(?:pass(?:ed|ing)?|walk(?:ed|ing)? past)\s+(?:the )?(?:reception|lobby|desk|counter|foyer)\b", other_text, re.I
+        ) and not re.search(r"\b(?:exited|left|outside|departed)\b", other_text, re.I):
+            return "Passing an interior checkpoint does not establish departure from the building."
+        if re.search(r"\b(?:recorded|logged|listed)\b", until_text, re.I) and re.search(
+                r"\b(?:missing|carried|carrying|with that)\b", other_text, re.I):
+            earlier, later = _times(first), _times(second)
+            if len(earlier) == len(later) == 1 and earlier[0] < later[0] and not re.search(
+                    r"\b(?:until|throughout|remained|never)\b", until_text, re.I):
+                return "The inventory record establishes a single observation. The later observation can coexist with it."
         if _NEGATION.search(until_text):
             continue
         state = re.search(r"\b(?:remained|stayed|was|were)\b[^.;]*?\b(?:inside|in|at)\b[^.;]*?\buntil\b", until_text, re.I)

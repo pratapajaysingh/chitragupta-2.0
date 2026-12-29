@@ -115,10 +115,17 @@ async def chat(
 
     try:
         transport = client.with_options(max_retries=0) if model == "qwen3.5:9b" else client
+        extra_body = None
+        if (
+            settings.llm_base_url.rstrip("/") == "https://integrate.api.nvidia.com/v1"
+            and effective_model in {"nvidia/nemotron-3.5-lightning-30b-a3b", "qwen/qwen4-35b-a3b"}
+        ):
+            extra_body = {"chat_template_kwargs": {"enable_thinking": False}}
         response = await transport.chat.completions.create(
             model=effective_model,
             messages=messages,  # type: ignore[arg-type]
             stream=False,
+            extra_body=extra_body,
         )
         return response.choices[0].message.content or ""
     except LLMNotConfiguredError:

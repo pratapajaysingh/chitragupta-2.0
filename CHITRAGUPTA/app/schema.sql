@@ -125,3 +125,21 @@ CREATE TABLE IF NOT EXISTS media_reviews (
   reviewed_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS media_reviews_run_claim ON media_reviews(run_id, claim_id, id);
+
+-- Identity Resolution: agent suggestions and the investigator's answer for each
+-- candidate pair of entity mentions. The pair is stored with entity_a < entity_b.
+-- decision NULL = not asked yet / waiting for the user.
+CREATE TABLE IF NOT EXISTS identity_reviews (
+  case_id TEXT NOT NULL REFERENCES cases(case_id),
+  entity_a TEXT NOT NULL,
+  entity_b TEXT NOT NULL,
+  context_hash TEXT,
+  suggestion_json TEXT,
+  decision TEXT CHECK (decision IN ('same','different','skipped')),
+  canonical_entity TEXT,
+  reviewed_by TEXT,
+  reviewed_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (case_id, entity_a, entity_b)
+);

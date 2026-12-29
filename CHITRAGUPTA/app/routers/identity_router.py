@@ -1,0 +1,102 @@
+"""Identity check endpoints: the agent asks, the investigator answers."""
+
+from __future__ import annotations
+
+import sqlite3
+
+from fastapi import APIRouter, Body, Depends, HTTPException, Path as FPath
+
+from .. import identity_store as store
+from ..agents.identity import build_questions
+from ..agents.network import identity_inputs
+from ..audit import write_audit
+from ..auth import get_current_user, require_roles
+from ..db import get_db
+
+router = APIRouter(tags=["identity"])
+
+_CASE = FPath(..., pattern=r"^CASE-\d{3,}$")
+_ANSWERS = {"same": "same", "same_entity": "same", "different": "different", "different_entity": "different",
+            "skip": "skipped", "skipped": "skipped"}
+
+
+def _require_case(conn: sqlite3.Connection, case_id: str) -> None:
+    if not conn.execute("SELECT 1 FROM cases WHERE case_id = ?", (case_id,)).fetchone():
+        raise HTTPException(status_code=404, detail=f"Case {case_id} not found")
+
+
+@router.get("/cases/{case_id}/identity/questions")
+async def identity_questions(
+    case_id: str = _CASE,
+    user: dict = Depends(get_current_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> dict:
+    """Identity checks still waiting for an answer (pending first, then skipped)."""
+    _require_case(conn, case_id)
+    meta, claims, dropped = identity_inputs(case_id)
+    questions = await build_questions(case_id, conn, meta, claims, dropped)
+    return {"case_id": case_id,
+            "pending": sum(q["status"] == "pending" for q in questions),
+            "skipped": sum(q["status"] == "skipped" for q in questions),
+            "questions": questions}
+
+
+@router.get("/cases/{case_id}/identity/decisions")
+def identity_decisions(
+    case_id: str = _CASE,
+    user: dict = Depends(get_current_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> dict:
+    """Every answer saved for this case."""
+    _require_case(conn, case_id)
+    return {"case_id": case_id, "decisions": store.load_decisions(conn, case_id)}
+
+
+@router.post("/cases/{case_id}/identity/decisions")
+def save_identity_decision(
+    case_id: str = _CASE,
+    body: dict = Body(...),
+    user: dict = Depends(require_roles("police", "forensic", "prosecutor", "admin")),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> dict:
+    """Save the investigator's answer.
+
+    Body: {"entity_a", "entity_b", "decision": "same"|"different"|"skip", "canonical_entity"?}
+    """
+    _require_case(conn, case_id)
+    a, b = str(body.get("entity_a") or ""), str(body.get("entity_b") or "")
+    decision = _ANSWERS.get(str(body.get("decision") or "").lower())
+    if not decision:
+        raise HTTPException(status_code=422, detail="decision must be same, different or skip")
+    meta, claims, _dropped = identity_inputs(case_id)
+    if a == b or a not in meta or b not in meta:
+        raise HTTPException(status_code=422, detail="entity_a and entity_b must be two different entities of this case")
+
+    canonical = body.get("canonical_entity")
+    if decision == "same":
+        # Default to the fuller name, as the question presented it.
+        canonical = canonical or max((a, b), key=lambda k: (len(str(meta[k].get("label", ""))), k))
+        if canonical not in (a, b):
+            raise HTTPException(status_code=422, detail="canonical_entity must be entity_a or entity_b")
+
+    if decision in ("same", "different"):
+        from ..agents.identity import resolve_identities, identity_limit
+        if decision == "same" and identity_limit(a, b, meta, claims):
+            raise HTTPException(status_code=409, detail="Source explicitly leaves identity unconfirmed. Keep separate or skip.")
+        decisions = [d for d in store.load_decisions(conn, case_id)
+                     if {d["entity_a"], d["entity_b"]} != {a, b}]
+        decisions.append(dict(entity_a=a, entity_b=b, decision=decision, canonical_entity=canonical))
+        aliases = resolve_identities(meta, claims, {}, _dropped, decisions).aliases
+        for d in decisions:
+            x, y = d["entity_a"], d["entity_b"]
+            if d["decision"] == "same" and aliases.get(x, x) != aliases.get(y, y) and (
+                    {x, y} == {a, b} or (not identity_limit(x, y, meta, claims) and x in meta and y in meta)):
+                raise HTTPException(status_code=409, detail="This would conflict with another identity decision.")
+            if d["decision"] == "different" and aliases.get(x, x) == aliases.get(y, y):
+                raise HTTPException(status_code=409, detail="Conflicting identity decisions. Check prior merges.")
+    row = conn.execute("SELECT username FROM users WHERE user_id = ?", (user["user_id"],)).fetchone()
+    reviewer = row["username"] if row else user["user_id"]
+    record = store.save_decision(conn, case_id, a, b, decision, canonical, reviewer)
+    write_audit(conn=conn, user_id=user["user_id"], action="identity_review", result=decision,
+                case_id=case_id, detail=f"{a} <-> {b}; canonical={canonical}")
+    return record

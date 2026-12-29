@@ -17,6 +17,7 @@ from ..vault.writer import VaultWriter
 from ..vault.notes import parse_note
 from ..vault import naming
 from .entity_resolve import object_links, resolve_aliases
+from .identity import resolve_identities
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +32,8 @@ def _entity_text(value: str) -> str:
 def _infer_relation(claim_text: str, left: str, right: str, entity_meta: dict) -> str:
     """Label a pair only when both mentions frame the same explicit action."""
     text = _entity_text(claim_text or "")
+    if re.search(r"\b(?:not|never|without|denied|scheduled?|schedules|planned|allegedly)\b", text):
+        return "mentioned_together"
     labels = [_entity_text(entity_meta[key].get("label", key)) for key in (left, right)]
     if not all(label and re.search(r"\b" + re.escape(label) + r"\b", text) for label in labels):
         return "mentioned_together"
@@ -64,7 +67,7 @@ def _load_vault_data(case_id: str) -> tuple[list[dict], list[dict]]:
             try:
                 text = md_file.read_text(encoding="utf-8")
                 fm, _ = parse_note(text)
-                if fm.get("type") == "claim":
+                if fm.get("type") == "claim" and fm.get("status") != "stale":
                     claims.append(fm)
             except Exception:
                 pass
@@ -86,7 +89,82 @@ def _load_vault_data(case_id: str) -> tuple[list[dict], list[dict]]:
                 except Exception:
                     pass
 
+    _restore_mentions(claims, entities)
     return claims, entities
+
+
+def _restore_mentions(claims, entities):
+    """Restore omitted mentions only when the case has a unique matching name."""
+    names = defaultdict(set)
+    # Recover explicitly marked inventory identifiers and unconfirmed descriptions.
+    known = {str(e.get("name", "")).casefold(): e["key"] for e in entities if e.get("key")}
+    for claim in claims:
+        text = str(claim.get("text") or "")
+        mentions = re.findall(r"\b(?:marked|labelled|labeled|numbered)\s+([A-Z]{1,6}-?\d+\w*)\b", text, re.I)
+        mentions += re.findall(r"\b(?:identifies|identify|identified)\s+the\s+([\w-]+(?:\s+[\w-]+){0,3}?)\s+(?:seen|as)\b", text, re.I)
+        for label in mentions:
+            key = known.get(label.casefold())
+            if not key:
+                key = naming.entity_key("device", label)
+                known[label.casefold()] = key
+                entities.append(dict(key=key, name=label, entity_type="device", claims=[], evidence=[]))
+            if key not in (claim.get("entities") or []):
+                claim["entities"] = [*(claim.get("entities") or []), key]
+    for entity in entities:
+        label = str(entity.get("name") or "").strip()
+        key = entity.get("key")
+        if not key or not label:
+            continue
+        kind = entity.get("entity_type")
+        if kind == "person" and label[:1].isupper():
+            names[label].add(key)
+            if len(label.split()) > 1 and len(label.split()[0]) >= 3:
+                names[label.split()[0]].add(key)
+        elif kind == "place" and len(label) >= 4:
+            names[label].add(key)
+            if label.lower().endswith(" desk"):
+                names[label[:-5]].add(key)
+        elif re.fullmatch(r"[A-Za-z]+-?\d+", label):
+            names[label].add(key)
+            if kind in ("account", "place") and any(re.search(
+                    r"\b(?:marked|labelled|labeled|badge|cabinet|crate|serial)\s+" + re.escape(label) + r"\b",
+                    str(c.get("text") or ""), re.I) for c in claims):
+                entity["entity_type"] = "device"
+        if kind in ("account", "place", "device") and re.search(
+                r"\b(?:crate|badge|cabinet|container|case|pouch|box)\s+(?:labeled\s+)?[a-z]+-?\d+\b", label, re.I):
+            entity["entity_type"] = "device"
+        if re.fullmatch(r"(?:electronic |access |dispatch |inventory )?(?:log|sheet|record)", label, re.I):
+            entity["entity_type"] = "record"
+    for claim in claims:
+        text = str(claim.get("text") or "")
+        keys = list(claim.get("entities") or [])
+        if re.search(r"\b(?:scheduled?|schedules|planned)\b", text, re.I) and claim.get("claim_id"):
+            event_id = "EVENT-" + claim["claim_id"]
+            if event_id not in keys:
+                keys.append(event_id)
+            if not any(e.get("key") == event_id for e in entities):
+                clocks = re.findall(r"\b\d{1,2}:\d{2}\b", text)
+                action = re.search(r"\b(collection|delivery|pickup|dispatch|transfer|departure|arrival)\b",
+                                   re.split(r"\b(?:schedul\w*|planned)\b", text, flags=re.I)[-1], re.I)
+                title = "Scheduled " + (action[0].lower() if action else "event")
+                if clocks:
+                    title += " · " + clocks[-1]
+                entities.append({"key": event_id, "name": title,
+                                 "entity_type": "event", "claims": [claim["claim_id"]],
+                                 "evidence": [claim.get("source_file_id")]})
+        for name, matches in names.items():
+            if name.casefold() in {"gate", "entrance", "desk"}:
+                continue
+            if len(matches) == 1 and re.search(r"\b" + re.escape(name) + r"\b", text, re.I):
+                key = next(iter(matches))
+                if key.startswith("PERSON-") and not re.search(r"\b" + re.escape(name) + r"\b", text):
+                    continue
+                if key.startswith("PERSON-") and len(name.split()) == 1 and re.search(
+                        r"\b" + re.escape(name) + r"\s+[A-Z][a-z]+\b", text):
+                    continue
+                if key not in keys:
+                    keys.append(key)
+        claim["entities"] = keys
 
 
 def _load_flags(case_id: str) -> list[dict]:
@@ -99,18 +177,8 @@ def _load_flags(case_id: str) -> list[dict]:
     return flags
 
 
-def _build_graph(claims: list[dict], entities: list[dict]) -> tuple[dict, list, dict]:
-    """
-    Build a co-occurrence graph from vault data.
-
-    Nodes = entities (people, accounts, phones, places, devices)
-    Edges = co-occurrence in a claim (both entities appear in same claim)
-
-    Returns:
-        nodes: dict of {node_id: {id, label, type, claim_count, evidence_count}}
-        edges: list of {source, target, weight, claims}
-    """
-    # Build entity metadata index. Claim/evidence IDs are sets so merges never double count.
+def _raw_entity_meta(entities: list[dict]) -> tuple[dict, dict, dict]:
+    """Extracted entities exactly as the vault holds them: {key: meta}, claim sets, evidence sets."""
     entity_meta: dict[str, dict] = {}
     claim_sets: dict[str, set] = {}
     evidence_sets: dict[str, set] = {}
@@ -124,8 +192,72 @@ def _build_graph(claims: list[dict], entities: list[dict]) -> tuple[dict, list, 
             }
             claim_sets[key] = set(ent.get("claims", []))
             evidence_sets[key] = set(ent.get("evidence", []))
+    return entity_meta, claim_sets, evidence_sets
 
-    dynamic_aliases, dropped = resolve_aliases(entity_meta, claims)
+
+def _resolve_references(claims, meta):
+    """Resolve explicit same-claim antecedents only. Never alias a pronoun across claims."""
+    for claim in claims:
+        keys = claim.get("entities") or []
+        text = str(claim.get("text") or "")
+        for key in list(keys):
+            word = str(meta.get(key, {}).get("label", "")).lower()
+            if word not in {"him", "her", "them", "he", "she", "they"}:
+                continue
+            before = re.split(r"\b" + word + r"\b", text, maxsplit=1, flags=re.I)
+            if len(before) != 2:
+                continue
+            people = [k for k, item in meta.items() if item["type"] == "person"
+                      and k != key and re.search(r"\b" + re.escape(item["label"]) + r"\b", before[0], re.I)]
+            if len(people) == 1 and re.search(r"[.!?]\s*$", before[0]) and word in {"he", "she", "they"}:
+                keys = list(dict.fromkeys(people[0] if k == key else k for k in keys))
+                claim["entities"] = keys
+
+
+def identity_inputs(case_id: str) -> tuple[dict, list[dict], set[str]]:
+    """What the Identity Resolution Agent needs: raw entities, claims, and phrases to ignore."""
+    claims, entities = _load_vault_data(case_id)
+    entity_meta, _, _ = _raw_entity_meta(entities)
+    _resolve_references(claims, entity_meta)
+    return entity_meta, claims, resolve_aliases(entity_meta, claims)[1]
+
+
+def _load_identity_decisions(case_id: str) -> list[dict]:
+    """The investigator's saved answers. Without them the graph keeps every candidate pair apart."""
+    from .. import identity_store
+    from ..db import get_connection
+    try:
+        conn = get_connection()
+        try:
+            return identity_store.load_decisions(conn, case_id)
+        finally:
+            conn.close()
+    except Exception as exc:
+        logger.warning("Could not load identity decisions for %s: %s", case_id, exc)
+        return []
+
+
+def _build_graph(claims: list[dict], entities: list[dict],
+                 decisions: list[dict] | None = None) -> tuple[dict, list, dict]:
+    """
+    Build a co-occurrence graph from vault data.
+
+    Nodes = entities (people, accounts, phones, places, devices)
+    Edges = co-occurrence in a claim (both entities appear in same claim)
+
+    Returns:
+        nodes: dict of {node_id: {id, label, type, claim_count, evidence_count}}
+        edges: list of {source, target, weight, claims}
+    """
+    # Build entity metadata index. Claim/evidence IDs are sets so merges never double count.
+    entity_meta, claim_sets, evidence_sets = _raw_entity_meta(entities)
+
+    # Identity resolution comes first: the graph never uses raw extracted names.
+    # Only answers the investigator gave merge similar mentions; the rest stay apart.
+    heuristic_aliases, dropped = resolve_aliases(entity_meta, claims)
+    _resolve_references(claims, entity_meta)
+    identity = resolve_identities(entity_meta, claims, heuristic_aliases, dropped, decisions or [])
+    dynamic_aliases = identity.aliases
     for key in dropped:
         entity_meta.pop(key)
     for alias, canonical in dynamic_aliases.items():
@@ -133,6 +265,13 @@ def _build_graph(claims: list[dict], entities: list[dict]) -> tuple[dict, list, 
         entity_meta[canonical].setdefault("aliases", []).append(source["label"])
         claim_sets[canonical] |= claim_sets.pop(alias)
         evidence_sets[canonical] |= evidence_sets.pop(alias)
+    for node, info in identity.review.items():
+        if node in entity_meta:
+            entity_meta[node]["review_status"] = info["status"]
+            entity_meta[node]["identity_review_with"] = sorted(set(info["with"]))
+            entity_meta[node]["description"] = (
+                "Identity under review: may be the same as " + ", ".join(sorted(set(info["with"]))) +
+                (" (skipped for now)." if info["status"] == "skipped" else "."))
 
     # Build co-occurrence edges from claims
     edge_weights: dict[tuple[str, str], int] = defaultdict(int)
@@ -143,7 +282,7 @@ def _build_graph(claims: list[dict], entities: list[dict]) -> tuple[dict, list, 
         claim_entities = []
         for ent_key in claim.get("entities", []):
             canonical = dynamic_aliases.get(ent_key, ent_key)
-            if canonical not in dropped and canonical not in claim_entities:
+            if canonical in entity_meta and canonical not in claim_entities:
                 claim_entities.append(canonical)
         claim_id = claim.get("claim_id", "")
         for role_item in claim.get("roles") or []:
@@ -174,7 +313,10 @@ def _build_graph(claims: list[dict], entities: list[dict]) -> tuple[dict, list, 
                     continue
                 key = (min(e1, e2), max(e1, e2))
                 edge_weights[key] += 1
-                edge_relations[key][_infer_relation(claim.get("text", ""), e1, e2, entity_meta)] += 1
+                relation = _infer_relation(claim.get("text", ""), e1, e2, entity_meta)
+                if "EVENT-" + claim_id in key:
+                    relation = "mentioned_in_schedule"
+                edge_relations[key][relation] += 1
                 if claim_id:
                     edge_claims[key].append(claim_id)
 
@@ -204,8 +346,17 @@ def _build_graph(claims: list[dict], entities: list[dict]) -> tuple[dict, list, 
     ]
 
     # Possible but unproven matches are shown, never merged.
+    distinct = {frozenset(dynamic_aliases.get(k, k) for k in (d["entity_a"], d["entity_b"]))
+                for d in decisions or [] if d["decision"] == "different"}
+    from .identity import identity_limit
+    for edge in edges:
+        left, right = edge["source"], edge["target"]
+        if identity_limit(left, right, entity_meta, claims):
+            edge.update(relation="identity_unconfirmed", evidence_level="uncertain")
     for generic, specific, certain in object_links(entity_meta, claims):
-        if certain:
+        if certain or frozenset((generic, specific)) in distinct:
+            continue
+        if any({edge["source"], edge["target"]} == {generic, specific} for edge in edges):
             continue
         edges.append({
             "source": min(generic, specific), "target": max(generic, specific), "weight": 0,
@@ -213,6 +364,13 @@ def _build_graph(claims: list[dict], entities: list[dict]) -> tuple[dict, list, 
             "relation_counts": {}, "evidence_level": "uncertain",
         })
 
+    supported = {dynamic_aliases.get(k, k) for c in claims for k in c.get("entities") or []}
+    entity_meta = {k: v for k, v in entity_meta.items() if k in supported}
+    edges = [e for e in edges if e["source"] in entity_meta and e["target"] in entity_meta
+             and e["source"] != e["target"] and e["claims"]]
+    node_ids = {node["id"] for node in entity_meta.values()}
+    if len(node_ids) != len(entity_meta) or node_ids.intersection(dynamic_aliases):
+        raise ValueError("Duplicate or unresolved canonical graph identity")
     return entity_meta, edges, dynamic_aliases
 
 
@@ -395,7 +553,7 @@ async def run_network_analysis(case_id: str) -> dict:
     """
     claims, entities = _load_vault_data(case_id)
 
-    entity_meta, edges, aliases = _build_graph(claims, entities)
+    entity_meta, edges, aliases = _build_graph(claims, entities, _load_identity_decisions(case_id))
     events = _build_events(claims, entity_meta, aliases)
     degree = _compute_degree_centrality(entity_meta, edges)
     suspiciousness = _compute_suspiciousness(entity_meta, degree, edges)
@@ -422,6 +580,10 @@ async def run_network_analysis(case_id: str) -> dict:
         "case_id": case_id,
         "nodes": nodes,
         "edges": edges,
+        "identity_review": {
+            "pending": sum(1 for n in nodes if n.get("review_status") == "pending_review"),
+            "skipped": sum(1 for n in nodes if n.get("review_status") == "skipped"),
+        },
         "events": events,
         "clusters": clusters,
         "suspiciousness": suspiciousness,

@@ -1,0 +1,15 @@
+fastapi
+uvicorn[standard]
+python-multipart
+cryptography
+PyJWT
+bcrypt
+pydantic
+python-dotenv
+pytest
+httpx
+pyyaml
+openai
+langgraph==1.3.6
+opencv-python-headless==5.1.0.95
+pypdf

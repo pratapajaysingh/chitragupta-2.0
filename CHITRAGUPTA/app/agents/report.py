@@ -17,6 +17,7 @@ from ..vault.writer import VaultWriter
 from ..vault.notes import parse_note
 from ..db import get_connection
 from .network import run_network_analysis
+from .timeline import expand_events
 
 logger = logging.getLogger(__name__)
 
@@ -178,27 +179,30 @@ def _render_report_dict(
         ],
 
         # Section 3: Timeline of Events (claims with timestamps)
-        "timeline": [
+        "timeline": sorted((
             {
                 "claim_id": c.get("claim_id", ""),
-                "when": c.get("when", ""),
+                "when": event["when"],
+                "speaker": event["speaker"],
+                "event_status": event["event_status"],
+                "part": event["part"],
                 "claim_type": c.get("claim_type", ""),
-                "text": c.get("text", "")[:300],
+                "text": event["text"],
                 "source_file_id": c.get("source_file_id", ""),
                 "source_ref": c.get("source_ref", ""),
                 "confidence": c.get("confidence"),
                 "status": c.get("status", "active"),
             }
             for c in claims
-            if c.get("when")
-        ],
+            for event in expand_events(c)
+        ), key=lambda e: e["when"]),
 
         # Section 4: All Claims (including those without timestamps)
         "all_claims": [
             {
                 "claim_id": c.get("claim_id", ""),
                 "claim_type": c.get("claim_type", ""),
-                "text": c.get("text", "")[:500],
+                "text": c.get("text", ""),
                 "when": c.get("when"),
                 "source_file_id": c.get("source_file_id", ""),
                 "source_ref": c.get("source_ref", ""),
