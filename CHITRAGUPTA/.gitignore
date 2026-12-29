@@ -42,3 +42,15 @@ storage/
 Pasted image.png
 Pasted image (2).png
 59e4918d-8eef-49dc-8f4c-cec0c6eb6f1a.png
+
+#pdfs
+CHITRAGUPTA/.gitignore
+CHITRAGUPTA/sample_cases/CASE-024_EVIDENCE.pdf
+CHITRAGUPTA/sample_cases/CASE-VALIDATION-002_EVIDENCE.pdf
+CHITRAGUPTA/sample_cases/CASE-VALIDATION-003_EVIDENCE.pdf
+CHITRAGUPTA/sample_cases/CASE-TEST-001/access_control_log.csv
+CHITRAGUPTA/sample_cases/CASE-TEST-001/inventory_check.csv
+CHITRAGUPTA/sample_cases/CASE-TEST-001/README.md
+CHITRAGUPTA/sample_cases/CASE-TEST-001/witness_statements.csv
+CHITRAGUPTA/sample_cases/court_report_CASE-001.txt
+CHITRAGUPTA/sample_cases/court_report_CASE-002.txt

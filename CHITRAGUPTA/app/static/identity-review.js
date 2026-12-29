@@ -108,6 +108,11 @@
                 dialog.setAttribute('aria-label', 'Identity Resolution Agent');
                 dialog.append(el('h3', 'font-bold mb-3', 'Identity Resolution Agent · ' + pending.length + ' remaining'),
                               card(caseId, pending[0]));
+                if (data.review_pending) {
+                    const refresh = el('button', 'text-xs text-blue-300', 'Review running · Refresh suggestion');
+                    refresh.onclick = () => window.loadIdentityQuestions(caseId);
+                    dialog.append(refresh);
+                }
                 document.body.append(dialog);
                 dialog.showModal();
                 dialog.oncancel = event => event.preventDefault();

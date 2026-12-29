@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import sqlite3
+import asyncio
+import logging
+from contextlib import closing
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Path as FPath
 
@@ -11,7 +14,7 @@ from ..agents.identity import build_questions
 from ..agents.network import identity_inputs
 from ..audit import write_audit
 from ..auth import get_current_user, require_roles
-from ..db import get_db, transaction
+from ..db import get_db, transaction, get_connection
 
 router = APIRouter(tags=["identity"])
 
@@ -25,6 +28,19 @@ def _require_case(conn: sqlite3.Connection, case_id: str) -> None:
         raise HTTPException(status_code=404, detail=f"Case {case_id} not found")
 
 
+_reviews = {}
+
+
+async def _review(case_id, meta, claims, dropped):
+    try:
+        with closing(get_connection()) as db:
+            await build_questions(case_id, db, meta, claims, dropped)
+    except Exception:
+        logging.getLogger(__name__).exception("Background identity review failed")
+    finally:
+        _reviews.pop(case_id, None)
+
+
 @router.get("/cases/{case_id}/identity/questions")
 async def identity_questions(
     case_id: str = _CASE,
@@ -34,8 +50,14 @@ async def identity_questions(
     """Identity checks still waiting for an answer (pending first, then skipped)."""
     _require_case(conn, case_id)
     meta, claims, dropped = identity_inputs(case_id)
-    questions = await build_questions(case_id, conn, meta, claims, dropped)
-    return {"case_id": case_id,
+    task = _reviews.get(case_id)
+    if task is None:
+        task = asyncio.create_task(_review(case_id, meta, claims, dropped))
+        _reviews[case_id] = task
+    # Fast local results can be shown immediately. Slow work keeps its own connection.
+    await asyncio.wait([task], timeout=.1)
+    questions = await build_questions(case_id, conn, meta, claims, dropped, max_agent_calls=0)
+    return {"case_id": case_id, "review_pending": not task.done(),
             "pending": sum(q["status"] == "pending" for q in questions),
             "skipped": sum(q["status"] == "skipped" for q in questions),
             "questions": questions}
@@ -81,8 +103,9 @@ def save_identity_decision(
 
     if decision in ("same", "different"):
         from ..agents.identity import resolve_identities, identity_limit
-        if decision == "same" and identity_limit(a, b, meta, claims):
-            raise HTTPException(status_code=409, detail="Source explicitly leaves identity unconfirmed. Keep separate or skip.")
+        limit = identity_limit(a, b, meta, claims)
+        if decision == "same" and limit:
+            raise HTTPException(status_code=409, detail=limit)
         decisions = [d for d in store.load_decisions(conn, case_id)
                      if {d["entity_a"], d["entity_b"]} != {a, b}]
         decisions.append(dict(entity_a=a, entity_b=b, decision=decision, canonical_entity=canonical))

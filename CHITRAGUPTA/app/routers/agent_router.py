@@ -14,12 +14,16 @@ from fastapi.responses import PlainTextResponse
 
 from ..auth import get_current_user, require_roles
 from ..config import get_settings
+from ..case_metadata import display_name
 import re
+from ..agents.checkpoints import note_files
 from ..agents.timeline import event_label, expand_events
 from ..db import get_db
 from ..vault.writer import VaultWriter
 from ..vault.notes import parse_note
+from ..llm import model_health
 from ..agents.coordinator import (
+    display_status,
     run_analysis,
     get_analysis_status,
     get_analysis_result,
@@ -222,7 +226,7 @@ def analysis_result(
             detail=f"Analysis failed: {status.get('error_detail', 'unknown error')}",
         )
 
-    result = get_analysis_result(case_id, run_id)
+    result = get_analysis_result(case_id, status["run_id"])
     if result is None:
         raise HTTPException(status_code=404, detail="Result not available yet")
 
@@ -294,7 +298,7 @@ def list_claims(
 
     claims = []
     if claims_dir.exists():
-        for md_file in sorted(claims_dir.glob("*.md")):
+        for md_file in note_files(claims_dir, case_id, "claim"):
             if md_file.name.startswith("."):
                 continue
             try:
@@ -383,22 +387,25 @@ def get_agents(
     progress_detail = None
     try:
         run_row = conn.execute(
-            "SELECT status, progress_detail FROM analysis_runs WHERE case_id = ? ORDER BY started_at DESC LIMIT 1",
+            "SELECT status, error_detail, progress_detail FROM analysis_runs WHERE case_id = ? ORDER BY started_at DESC LIMIT 1",
             (case_id,),
         ).fetchone()
         if run_row:
             progress_detail = run_row["progress_detail"]
     except sqlite3.OperationalError:
         run_row = conn.execute(
-            "SELECT status FROM analysis_runs WHERE case_id = ? ORDER BY started_at DESC LIMIT 1",
+            "SELECT status, error_detail FROM analysis_runs WHERE case_id = ? ORDER BY started_at DESC LIMIT 1",
             (case_id,),
         ).fetchone()
 
-    run_status = run_row["status"] if run_row else "idle"
+    run_status = display_status(run_row) if run_row else "idle"
     cfg = get_settings()
     is_pipeline_active = (run_status in STAGE_TO_ACTIVE_AGENT) or (run_status in ("running", "started"))
     llm_online, _ = check_llm_online(pipeline_running=is_pipeline_active)
 
+    health = model_health(cfg.llm_base_url, cfg.llm_model)
+    if health["cooldown_seconds"]:
+        llm_online = False
     pipeline_running = False
     active_agent = None
 
@@ -421,6 +428,8 @@ def get_agents(
                     agents.append([name, "wait", "Pending"])
             else:
                 agents.append([name, "on", "Active"])
+    elif run_status == "partial":
+        agents = [[name, "wait", "Partial analysis · Unverified"] for name in _AGENT_NAMES]
     elif run_status == "failed":
         agents = [[name, "err" if name in ("Skeptic", "Extractor") else "wait", "Failed"] for name in _AGENT_NAMES]
     else:
@@ -437,6 +446,7 @@ def get_agents(
         "progress_detail": progress_detail,
         "model": cfg.llm_model or "qwen3:4b",
         "model_online": llm_online,
+        "model_health": health,
         "agents": agents,
     }
 
@@ -493,7 +503,7 @@ def get_timeline(
     def add_event(cid, part: dict, source: str) -> None:
         when, text = part.get("when"), (part.get("text") or "").strip()
         # Reports and vault notes may contain the same source under different claim IDs.
-        key = (" ".join(text.casefold().split()), str(when), source, part.get("event_status"), part.get("speaker") or "")
+        key = (part.get("source_ref"), " ".join(text.casefold().split()), str(when), source, part.get("event_status"), part.get("speaker") or "")
         if when and text and key not in seen_texts:
             seen_texts.add(key)
             events.append([_display_time(when), when, event_label(part), source,
@@ -529,7 +539,7 @@ def get_timeline(
     writer = VaultWriter.get_writer()
     claims_dir = writer.root / case_id / "claims"
     if claims_dir.exists():
-        for md_file in sorted(claims_dir.glob("*.md")):
+        for md_file in note_files(claims_dir, case_id, "claim"):
             if md_file.name.startswith("."):
                 continue
             try:
@@ -598,7 +608,8 @@ def get_case_audit(
 
     # Pull audit entries related to this case
     audit_rows = conn.execute(
-        """SELECT al.timestamp as created_at, COALESCE(u.username, al.user_id, 'system') as actor,
+        """SELECT al.timestamp as created_at, CASE WHEN al.action LIKE 'analysis.%' THEN 'Analysis agent'
+                  ELSE COALESCE(u.username, al.user_id, 'system') END as actor,
                   al.action || ' (' || al.result || ')' || COALESCE(': ' || al.detail, '') as details
            FROM audit_log al
            LEFT JOIN users u ON al.user_id = u.user_id
@@ -657,7 +668,7 @@ def review_flag(
     flag_fm = {}
 
     if flags_dir.exists():
-        for md_file in sorted(flags_dir.glob("*.md")):
+        for md_file in note_files(flags_dir, case_id, "flag"):
             try:
                 text = md_file.read_text(encoding="utf-8")
                 fm, body_text = parse_note(text)
@@ -722,7 +733,7 @@ def list_flags(
     sources = {c.get("claim_id"): {field: c.get(field) for field in
                ("claim_id", "text", "when", "source_file_id", "source_ref", "entities")} for c in _case_claims(case_id, aliases)}
     if flags_dir.exists():
-        for md_file in sorted(flags_dir.glob("*.md")):
+        for md_file in note_files(flags_dir, case_id, "flag"):
             if md_file.name.startswith("."):
                 continue
             try:
@@ -740,6 +751,7 @@ def list_flags(
                         "skeptic_verdict": fm.get("skeptic_verdict"),
                         "skeptic_reasoning": fm.get("skeptic_reasoning"),
                         "reviewer_decision": fm.get("reviewer_decision"),
+                        "reviewer_comment": fm.get("reviewer_comment"),
                     })
             except Exception as exc:
                 raise HTTPException(500, "Incomplete review: unreadable flag") from exc
@@ -859,12 +871,15 @@ async def download_report(
         "  CHITRAGUPTA AUTONOMOUS FORENSIC REPORT",
         sep,
         f"  Case ID   : {report['case_id']}",
-        f"  Case Name : {report['case_name']}",
+        f"  Case Name : {display_name(row['name'])}",
         f"  Created By: {report['created_by']}",
         f"  Generated : {report['generated_at']}",
         sep,
         "",
     ]
+
+    if report.get("analysis_status") == "partial":
+        lines.extend(["PARTIAL ANALYSIS — UNVERIFIED", *report["unverified"], ""])
 
     # Section 1 — Summary
     s = report["case_summary"]

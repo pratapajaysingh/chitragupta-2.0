@@ -161,6 +161,11 @@ class VaultWriter:
     @locked
     def write_flag(self, case, flag):
         path = self._path(case,"flags",naming.validate_flag_id(flag.flag_id)+".md")
+        if path.exists():
+            existing = self.read(path)
+            if (existing.get("conflict_type") == flag.conflict_type and
+                    {existing.get("claim_a"), existing.get("claim_b")} == {flag.claim_a, flag.claim_b}):
+                return path
         for claim in (flag.claim_a,flag.claim_b):
             self.read(self._path(case,"claims",naming.validate_claim_id(claim)+".md"))
         keys = [self.upsert_entity(case,e.entity_type,e.value) for e in flag.entities]

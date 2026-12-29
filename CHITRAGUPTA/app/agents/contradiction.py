@@ -7,6 +7,11 @@ pairs of claims that contradict each other. Writes FlagInput objects to the vaul
 
 from __future__ import annotations
 
+from .checkpoints import note_files
+
+import os
+from . import checkpoints
+
 import asyncio
 import json
 import itertools
@@ -88,7 +93,7 @@ def _load_claims(case_id: str, alias_map=None) -> list[dict]:
         return []
 
     claims = []
-    for md_file in sorted(claims_dir.glob("*.md")):
+    for md_file in note_files(claims_dir, case_id, "claim"):
         if md_file.name.startswith("."):
             continue
         try:
@@ -122,6 +127,15 @@ def _possession_mismatch(text_a: str, text_b: str) -> str | None:
     for one, other in ((text_a, text_b), (text_b, text_a)):
         if _WITHOUT.search(one) or re.search(r"\b(?:did not see|could not see|never saw|not holding)\b", one + " " + other, re.I):
             continue
+        # Keep item labels intact and stop the denial at the end of the list.
+        denial = re.search(r"\b(?:not carrying|without)\s+([^.;]+)", other, re.I)
+        if denial:
+            denied = re.split(r"\b(?:but|however|instead|then|while)\b", denial[1], flags=re.I)[0]
+            for held in re.finditer(r"\b(?:with|carrying|carried|holding)\s+(?:(?:a|an|the|his|her)\s+)?"
+                                    r"(?:\w+\s+){0,3}?((?:parcel|bag|sack|case|box|crate|backpack)[\w-]*)\b", one, re.I):
+                for entry in re.split(r",|\b(?:or|and)\b", denied, flags=re.I):
+                    if re.match(r"(?:\w+\s+){0,3}" + re.escape(held[1]) + r"\b", entry.strip(), re.I):
+                        return held[1].lower()
         held, missing = _WITH.search(one), _WITHOUT.search(other)
         if held and missing and held[1].lower() == missing[1].lower():
             return held[1].lower()
@@ -190,12 +204,13 @@ def _detect_conflicts(claims: list[dict], max_travel_minutes: int) -> list[dict]
     hierarchy = location_hierarchy(claims)
     for ca, cb in itertools.combinations(claims, 2):
         pair_key = frozenset([ca["claim_id"], cb["claim_id"]])
-        if pair_key in seen_pairs:
+        if len(pair_key) < 2 or pair_key in seen_pairs:
             continue
 
         if any(_planned(c) for c in (ca, cb)) or compatible_reason(ca, cb, hierarchy):
             continue
-        found = _check_departure_conflict(ca, cb) or _check_possession_conflict(ca, cb) or _opposite_action(ca, cb)
+        found = (_check_departure_conflict(ca, cb) or _check_possession_conflict(ca, cb)
+                 or _opposite_action(ca, cb) or _opposite_state(ca, cb))
         if found:
             conflicts.append({**found, "claim_a": ca["claim_id"], "claim_b": cb["claim_id"]})
             seen_pairs.add(pair_key)
@@ -305,6 +320,20 @@ def _planned(claim):
     return bool(re.search(r"\b(?:scheduled?|schedules|planned|expected to|due to arrive)\b", str(claim.get("text") or ""), re.I))
 
 
+def _opposite_state(a, b):
+    if not a.get("when") or a["when"] != b.get("when"):
+        return None
+    for key in _shared_entities(a, b):
+        if not key.startswith("DEVICE-"):
+            continue
+        name = re.escape(key[7:].replace("-", " "))
+        states = [re.search(rf"\b{name} was (present|absent)\b", c["text"], re.I) for c in (a, b)]
+        if all(states) and states[0][1].lower() != states[1][1].lower():
+            return dict(conflict_type="state", entities=[key],
+                        description=f"Opposing presence records for {key} at {a['when']}.")
+    return None
+
+
 def _opposite_action(a, b):
     if not a.get("when") or a.get("when") != b.get("when"):
         return None
@@ -332,7 +361,7 @@ def _opposite_action(a, b):
 async def _compare_claim_pair(ca: dict, cb: dict) -> dict | None:
     """Compare related claims with the configured model, retaining exact quotes."""
     shared = [e for e in _shared_entities(ca, cb) if e.startswith(("PERSON-", "ACC-", "PHONE-", "DEVICE-"))]
-    if not shared:
+    if not shared or _outside_scope(ca, cb) or compatible_reason(ca, cb, location_hierarchy([ca, cb])):
         return None
     text_a = str(ca.get("text") or "")
     text_b = str(cb.get("text") or "")
@@ -592,6 +621,15 @@ def _outside_scope(a,b):
     for first, second in ((a,b),(b,a)):
         text = str(first.get("text") or "")
         other = str(second.get("text") or "")
+        simple = not re.search(r"\b(?:but|however|although|throughout|never|until|always)\b", text + " " + other, re.I)
+        if simple and re.fullmatch(r"\s*I did not see\b[^.;]*\b(?:enter|exit|leave)\b[^.;]*[.]?\s*", text, re.I):
+            return True
+        if simple and re.search(r"\bheaded towards?\b", text, re.I) and re.search(r"\bsaw\b[^.;]*\bin\b", other, re.I):
+            return True
+        if simple and first.get("when") and second.get("when") and first["when"] != second["when"]:
+            if re.search(r"\b(?:listed as present|did not leave)\b", text, re.I) and re.search(
+                    r"\b(?:not found|left)\b", other, re.I):
+                return True
         if re.fullmatch(r"\s*(?:It|This|That)\s+is not\s+(?:the |a )?[^.;]+[.]?\s*",text,re.I):
             # No subject link for the pronoun. It cannot establish what was identified.
             if ", subject " not in str(first.get("source_ref") or ""):
@@ -612,7 +650,42 @@ def _outside_scope(a,b):
 
 async def _compare_batches(pairs, state):
     """Only send each source once per batch. Verify pair coverage and positive quotes."""
-    gate = asyncio.Semaphore(3)
+    gate = asyncio.Semaphore(2)
+    journal = checkpoints.current.get()
+    total = 0
+    verified = 0
+    restored = []
+
+    def pair_key(pair):
+        return journal.key("comparison", [
+            [c.get(k) for k in ("source_file_id", "source_ref", "text", "when", "entities")]
+            for c in pair])
+
+    pending = []
+    for a, b in pairs:
+        total += 1
+        saved = journal.read(pair_key((a, b))) if journal else None
+        if saved is None:
+            if len(pending) == 100:
+                if state is not None:
+                    state.setdefault("analysis_errors", []).append("Comparison limit reached. Resume for remaining pairs")
+                break
+            pending.append((a, b))
+        else:
+            if saved:
+                restored.append(dict(saved, claim_a=a["claim_id"], claim_b=b["claim_id"]))
+            verified += 1
+    pairs = pending
+    if journal:
+        journal.progress("Comparison", verified, total)
+
+    def record(pair, flag):
+        nonlocal verified
+        if journal:
+            verified += 1
+            journal.write(pair_key(pair), flag or False)
+            journal.progress("Comparison", verified, total)
+
     stopped = asyncio.Event()
 
     async def compare(group, retry=True):
@@ -648,6 +721,7 @@ async def _compare_batches(pairs, state):
         for i,(a,b) in enumerate(group):
             item = result.get(f"P{i}") if isinstance(result,dict) else None
             if item is False:
+                record((a,b), False)
                 continue
             if not isinstance(item,dict):
                 missed.append((a,b))
@@ -657,10 +731,12 @@ async def _compare_batches(pairs, state):
             except LLMError:
                 missed.append((a,b))
                 continue
+            if not flag or "CL-" not in flag["description"]:
+                record((a,b), flag)
             if flag:
                 flags.append(dict(flag, claim_a=a["claim_id"],claim_b=b["claim_id"]))
         if missed:
-            if retry and not stopped.is_set():
+            if retry and not stopped.is_set() and llm_client.retry_enabled():
                 chunk = (len(missed)+1)//2 if timed_out else len(missed)
                 retries = await asyncio.gather(*(compare(missed[i:i+chunk],False)
                                                  for i in range(0,len(missed),chunk)))
@@ -672,16 +748,17 @@ async def _compare_batches(pairs, state):
         return flags
 
     groups, current, size = [], [], 0
+    batch_size = max(1, int(os.getenv("COMPARISON_BATCH_SIZE", "8")))
     for pair in pairs:
         cost = sum(len(c["text"]) for c in pair)
-        if current and (len(current)>=16 or size+cost>12000):
+        if current and (len(current)>=batch_size or size+cost>12000):
             groups.append(current)
             current, size = [], 0
         current.append(pair)
         size += cost
     if current:
         groups.append(current)
-    return [flag for group in await asyncio.gather(*(compare(g) for g in groups)) for flag in group]
+    return restored + [flag for group in await asyncio.gather(*(compare(g) for g in groups)) for flag in group]
 
 
 async def run_contradiction_check(case_id: str, run_id: str, case_state=None) -> list[str]:
@@ -710,24 +787,20 @@ async def run_contradiction_check(case_id: str, run_id: str, case_state=None) ->
                or c.get("claim_type") not in ("audio_event", "video_event")]
     conflicts = _detect_conflicts(written if case_state is not None else claims, max_travel)
     compared = {frozenset((f["claim_a"], f["claim_b"])) for f in conflicts}
-    pairs = []
     hierarchy = location_hierarchy(claims)
-    for ca, cb in itertools.combinations(written, 2):
-        pair = frozenset((ca["claim_id"], cb["claim_id"]))
-        if pair in compared or _planned(ca) or _planned(cb):
-            continue
-        if not any(e.startswith(("PERSON-", "ACC-", "PHONE-", "DEVICE-")) for e in _shared_entities(ca, cb)):
-            continue
-        if compatible_reason(ca, cb, hierarchy):
-            continue
-        if _outside_scope(ca,cb):
-            continue
-        pairs.append((ca,cb))
-        if len(pairs) > 100:
-            if case_state is not None:
-                case_state.setdefault("analysis_errors", []).append("Comparison limit reached")
-            break
-    conflicts.extend(await _compare_batches(pairs[:100], case_state))
+
+    def candidates():
+        for ca, cb in itertools.combinations(written, 2):
+            pair = frozenset((ca["claim_id"], cb["claim_id"]))
+            if pair in compared or _planned(ca) or _planned(cb):
+                continue
+            if not any(e.startswith(("PERSON-", "ACC-", "PHONE-", "DEVICE-")) for e in _shared_entities(ca, cb)):
+                continue
+            if compatible_reason(ca, cb, hierarchy) or _outside_scope(ca, cb):
+                continue
+            yield ca, cb
+
+    conflicts.extend(await _compare_batches(candidates(), case_state))
     if case_state is not None:
         active = {c["claim_id"] for c in claims}
         media = [m for m in case_state["media_claims"] if m["claim_id"] in active]

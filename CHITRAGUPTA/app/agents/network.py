@@ -8,6 +8,8 @@ Returns JSON compatible with standard graph visualization formats.
 
 from __future__ import annotations
 
+from .checkpoints import note_files
+
 import logging
 import re
 from collections import defaultdict
@@ -42,7 +44,8 @@ def _infer_relation(claim_text: str, left: str, right: str, entity_meta: dict) -
     if entity_meta[left].get("type") == "device" and entity_meta[right].get("type") == "place" and re.search(
             r"\b"+actor+r" (?:opening|opened|exiting|exited) (?:the )?"+target+r"\b",text):
         return "access_logged"
-    for action, kind in ((r"(?:was |is )?assigned to (?:\w+ )?", "assigned_to"),
+    for action, kind in ((r"(?:is|was) located (?:in|inside) (?:the )?", "located_in"),
+                         (r"(?:was |is )?assigned to (?:\w+ )?", "assigned_to"),
                          (r"(?:was |is )?(?:visible |stored |kept )?(?:on|in|inside|at) (?:the )?", "located_at"),
                          (r"(?:entered|exited|left|passed) (?:the )?", "movement"),
                          (r"(?:saw|observed|watched) ", "observed")):
@@ -87,7 +90,7 @@ def _load_vault_data(case_id: str) -> tuple[list[dict], list[dict]]:
     # Load claims
     claims_dir = case_path / "claims"
     if claims_dir.exists():
-        for md_file in sorted(claims_dir.glob("*.md")):
+        for md_file in note_files(claims_dir, case_id, "claim"):
             if md_file.name.startswith("."):
                 continue
             try:
@@ -259,7 +262,7 @@ def _restore_mentions(claims, entities):
 
 def _load_flags(case_id: str) -> list[dict]:
     flags = []
-    for path in sorted((VaultWriter.get_writer().root / case_id / "flags").glob("*.md")):
+    for path in note_files(VaultWriter.get_writer().root / case_id / "flags", case_id, "flag"):
         try:
             flags.append(parse_note(path.read_text(encoding="utf-8"))[0])
         except Exception as exc:
@@ -340,7 +343,9 @@ def _build_graph(claims: list[dict], entities: list[dict],
         edges: list of {source, target, weight, claims}
     """
     # Build entity metadata index. Claim/evidence IDs are sets so merges never double count.
-    entity_meta, claim_sets, evidence_sets = _raw_entity_meta(entities)
+    entity_meta, _, evidence_sets = _raw_entity_meta(entities)
+    # Count claims from this run, excluding historical vault backlinks.
+    claim_sets = {key: set() for key in entity_meta}
 
     # Identity resolution comes first: the graph never uses raw extracted names.
     # Only answers the investigator gave merge similar mentions; the rest stay apart.
@@ -440,6 +445,10 @@ def _build_graph(claims: list[dict], entities: list[dict],
             "target": k[1],
             "weight": w,
             "claims": edge_claims[k],
+            "directed_relations": [
+                dict(source=k[0], target=k[1], relation=k[2], claim_id=cid)
+                for cid in edge_claims[k] if k[2] != "mentioned_together"
+            ],
             "relation": max(
                 (r for r in edge_relations[k] if r != "mentioned_together"),
                 key=edge_relations[k].get,

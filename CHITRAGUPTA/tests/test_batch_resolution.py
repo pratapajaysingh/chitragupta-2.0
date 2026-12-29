@@ -31,6 +31,7 @@ def test_range_and_direction():
 
 
 def test_batch_coverage_and_untrusted_quotes(monkeypatch):
+    monkeypatch.setenv("COMPARISON_BATCH_SIZE", "16")
     pairs=[(dict(claim_id=str(i),text="Mina was present.",entities=["PERSON-mina"]),
             dict(claim_id="B",text="Mina was absent.",entities=["PERSON-mina"])) for i in range(35)]
     calls=[]
@@ -50,6 +51,7 @@ def test_batch_coverage_and_untrusted_quotes(monkeypatch):
 
 
 def test_bounded_retry_after_timeout(monkeypatch):
+    monkeypatch.setenv("PDF_CLASSIFICATION_BATCH_SIZE", "8")
     from app.agents import claims_builder
     attempts = []
 

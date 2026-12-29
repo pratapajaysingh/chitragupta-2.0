@@ -8,6 +8,9 @@ For each flag, reads both source claims and asks the LLM to give a verdict:
 
 from __future__ import annotations
 
+from .checkpoints import note_files, current
+from ..audit import write_audit
+
 import asyncio
 import logging
 import re
@@ -31,7 +34,7 @@ def _load_flags(case_id: str) -> list[dict]:
         return []
 
     flags = []
-    for md_file in sorted(flags_dir.glob("*.md")):
+    for md_file in note_files(flags_dir, case_id, "flag"):
         if md_file.name.startswith("."):
             continue
         try:
@@ -65,7 +68,7 @@ def _load_claim_text(case_id: str, claim_id: str) -> str:
 def _case_claims(case_id: str) -> list[dict]:
     """All claim notes of a case (needed for the location hierarchy)."""
     claims = []
-    for path in sorted((VaultWriter.get_writer().root / case_id / "claims").glob("*.md")):
+    for path in note_files(VaultWriter.get_writer().root / case_id / "claims", case_id, "claim"):
         try:
             claims.append(parse_note(path.read_text(encoding="utf-8"))[0])
         except Exception as exc:
@@ -265,6 +268,10 @@ async def run_skeptic_review(case_id: str, case_state=None) -> dict[str, str]:
         try:
             writer.set_flag_review(case_id, flag_id, skeptic_verdict=None if verdict == "pending" else verdict,
                                    skeptic_reasoning=flag.get("skeptic_reasoning"))
+            journal = current.get()
+            if journal:
+                write_audit(journal.conn, None, "analysis.review", verdict, case_id=case_id,
+                            detail=f"Run {journal.run} · {flag_id} · {flag['claim_a']} · {flag['claim_b']}", strict=True)
             results[flag_id] = "needs_verification" if verdict == "pending" else verdict
         except Exception as exc:
             logger.warning("Failed to update flag %s verdict: %s", flag_id, exc)

@@ -143,3 +143,10 @@ CREATE TABLE IF NOT EXISTS identity_reviews (
   updated_at TEXT NOT NULL,
   PRIMARY KEY (case_id, entity_a, entity_b)
 );
+
+CREATE TABLE IF NOT EXISTS analysis_checkpoints (
+  case_id TEXT NOT NULL REFERENCES cases(case_id) ON DELETE CASCADE,
+  input_hash TEXT NOT NULL,
+  output_json TEXT NOT NULL,
+  PRIMARY KEY(case_id, input_hash)
+);

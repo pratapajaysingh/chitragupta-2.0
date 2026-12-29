@@ -95,14 +95,15 @@ def test_new_document():
     stream = DecodedStreamObject()
     stream.set_data(b"BT /F1 10 Tf 25 640 Td (Rina entered the depot at 08:35.) Tj "
                     b"0 -20 Td (Rina did not enter the depot at 08:35.) Tj "
-                    b"0 -20 Td (Rina was scheduled to enter the depot at 08:40.) Tj ET")
+                    b"0 -20 Td (Rina was scheduled to enter the depot at 08:40.) Tj "
+                    b"0 -20 Td (Page 1 of 1) Tj ET")
     page[NameObject("/Contents")] = stream
     buf = io.BytesIO()
     pdf.write(buf)
     rows = asyncio.run(extractor._extract_pdf(buf.getvalue(), "EV-0001"))
     claims=[dict(text=r.text, claim_id=str(i), when=re.search(r"\d\d:\d\d", r.text)[0],
                  entities=["PERSON-rina"]) for i,r in enumerate(rows)]
-    assert len(claims)==3
+    assert len(claims)==3 and all("Page 1 of 1" not in c["text"] for c in claims)
     assert [f["conflict_type"] for f in contradiction._detect_conflicts(claims,15)]==["movement"]
     assert timeline.expand_events(claims[-1])[0]["event_status"]=="scheduled"
 
@@ -131,6 +132,7 @@ def test_too_many_requests(monkeypatch):
     monkeypatch.setattr(llm,"_next_call",0)
     monkeypatch.setattr(llm,"_blocked_until",0)
     monkeypatch.setenv("LLM_RPM","60")
+    monkeypatch.setenv("LLM_MAX_RETRIES","2")
     for _ in range(2):
         with pytest.raises(llm.LLMError,match="429"):
             asyncio.run(llm.chat([]))

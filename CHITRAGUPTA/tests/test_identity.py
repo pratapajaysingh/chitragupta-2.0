@@ -258,3 +258,37 @@ def test_placeholder_labels_are_not_treated_as_shortened_names():
             "PERSON-person-in-a-grey-jacket": {"label": "person in a grey jacket", "type": "person"}}
     claims = [{"claim_id": "CL-1", "text": "x", "entities": list(meta)}]
     assert candidate_pairs(meta, claims) == []
+
+
+def test_slow_identity_is_backgrounded_and_failures_cached(client, officer_headers, monkeypatch):
+    import time
+    from threading import Event
+    case = client.post("/cases", json={"name":"Delayed"}, headers=officer_headers).json()["case_id"]
+    _seed_vault(case)
+    release = Event()
+    calls = []
+
+    async def slow(*args, **kw):
+        calls.append(1)
+        await asyncio.to_thread(release.wait, 2)
+        raise LLMError("offline")
+
+    monkeypatch.setattr(identity, "chat_json", slow)
+    def questions():
+        return client.get(f"/cases/{case}/identity/questions", headers=officer_headers).json()
+
+    with client:
+        try:
+            started = time.monotonic()
+            assert questions()["review_pending"]
+            assert questions()["pending"] == 4
+            assert time.monotonic() - started < 1
+            assert len(calls) == 1
+        finally:
+            release.set()
+        for _ in range(20):
+            if not questions()["review_pending"]:
+                break
+            time.sleep(.05)
+        assert questions()["pending"] == 4
+        assert len(calls) == 4

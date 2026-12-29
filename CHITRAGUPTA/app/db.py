@@ -27,6 +27,8 @@ def init_db() -> None:
     sql = schema_path.read_text()
     with get_connection() as conn:
         conn.executescript(sql)
+        if "progress_detail" not in {row[1] for row in conn.execute("PRAGMA table_info(analysis_runs)")}:
+            conn.execute("ALTER TABLE analysis_runs ADD COLUMN progress_detail TEXT")
 
 
 def get_db():

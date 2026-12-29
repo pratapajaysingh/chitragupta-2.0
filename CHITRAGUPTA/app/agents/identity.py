@@ -21,6 +21,8 @@ import json
 import logging
 import re
 import sqlite3
+import os
+import time
 from dataclasses import dataclass, field
 
 from .. import identity_store as store
@@ -341,25 +343,32 @@ async def build_questions(case_id: str, conn: sqlite3.Connection, meta: dict[str
         context = pair_context(pair, meta, claims)
         open_pairs.append((pair, context, context_hash(context), row))
 
-    stale = [item for item in open_pairs
-             if not (item[3] and item[3]["suggestion"] and item[3]["context_hash"] == item[2])]
-    gate = asyncio.Semaphore(2)
+    stale = []
+    suggestions = {}
+    for item in open_pairs:
+        pair, context, digest, row = item
+        saved_value = row and row["context_hash"] == digest and row["suggestion"]
+        if identity_limit(*pair.key, meta, claims):
+            continue
+        if saved_value and saved_value.get("retry_after", float("inf")) > time.time():
+            suggestions[pair.key] = saved_value
+        else:
+            stale.append(item)
+    gate = asyncio.Semaphore(max(1, int(os.getenv("IDENTITY_MAX_CONCURRENT_REQUESTS", "1"))))
 
     async def ask(item):
+        pair, context, digest, _ = item
         async with gate:
-            return await review_pair(item[0], item[1])
+            suggestion = await review_pair(pair, context)
+            if suggestion["source"] != "llm":
+                suggestion["retry_after"] = time.time() + int(os.getenv("IDENTITY_FAILURE_CACHE_SECONDS", "600"))
+            store.save_suggestion(conn, case_id, pair.entity_a, pair.entity_b, suggestion, digest)
+            suggestions[pair.key] = suggestion
 
-    fresh = await asyncio.gather(*(ask(i) for i in stale[:max_agent_calls]))
-    suggestions = {}
-    for item, suggestion in zip(stale, fresh):
-        suggestions[item[0].key] = suggestion
-        if suggestion["source"] == "llm":  # do not cache fallbacks; ask the agent again later
-            store.save_suggestion(conn, case_id, item[0].entity_a, item[0].entity_b, suggestion, item[2])
-
+    await asyncio.gather(*(ask(i) for i in stale[:max_agent_calls]))
     questions = []
     for pair, context, _hash, row in open_pairs:
-        suggestion = suggestions.get(pair.key) or (row and row["suggestion"]) \
-            or heuristic_suggestion(pair, "not reviewed by the agent yet")
+        suggestion = suggestions.get(pair.key) or heuristic_suggestion(pair, "not reviewed by the agent yet")
         question = _question(pair, context, suggestion, "skipped" if row and row["decision"] == "skipped" else "pending")
         limit = identity_limit(*pair.key, meta, claims)
         if limit:
@@ -419,6 +428,16 @@ def identity_limit(a, b, meta, claims):
     types = {meta[k].get("type") for k in (a,b)}
     if "person" in types and len(types) > 1:
         return "Person and non-person records cannot be merged"
+    labels = [_words(str(meta[k]["label"])) for k in (a, b)]
+    if types <= {"place", "device"}:
+        short, long = sorted(labels, key=len)
+        if long in {short + " " + suffix for suffix in ("desk", "door", "panel", "controller", "gate", "entrance", "exit")}:
+            return "A fixture and its containing location or device must stay separate."
+        if ids[0] & ids[1]:
+            kinds = [set(re.findall(r"\b(?:badge|reader|panel|controller|door|camera|locker)\b", label))
+                     for label in labels]
+            if all(kinds) and kinds[0].isdisjoint(kinds[1]):
+                return "A shared identifier cannot merge different kinds of equipment."
     return source_disclaimer(a,b,meta,claims)
 
 
@@ -535,6 +554,11 @@ def resolve_identities(meta: dict[str, dict], claims: list[dict], heuristic_alia
     for d in same:
         x, y = find(d["entity_a"]), find(d["entity_b"])
         if any({find(a), find(b)} == {x, y} for a, b in blocked):
+            continue
+        # Check every member before joining groups through a short identifier.
+        members = list(parent)
+        if any(identity_limit(a, b, meta, claims) for a in members if find(a) == x
+               for b in members if find(b) == y):
             continue
         parent[x] = y
         accepted.append(d)

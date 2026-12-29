@@ -16,10 +16,16 @@ from __future__ import annotations
 
 import asyncio
 import json
+import hashlib
 import logging
 import uuid
+import os
+import threading
+from contextlib import closing
+from . import checkpoints
 from typing import Any
 
+from ..audit import write_audit
 from ..db import get_connection, transaction
 from ..timeutil import utc_now_iso
 from .extractor import run_extraction
@@ -45,10 +51,34 @@ STATUS_FAILED = "failed"
 # DB helpers
 # ---------------------------------------------------------------------------
 
-def _create_run(conn, case_id: str, user_id: str) -> str:
+def display_status(row):
+    if row["status"] == STATUS_FAILED and (row["error_detail"] or "").startswith("Partial analysis:"):
+        return "partial"
+    return row["status"]
+
+
+def _deadline():
+    return max(.1, float(os.getenv("ANALYSIS_TIMEOUT_SECONDS", "900")))
+
+
+def _expire_interrupted(conn, case_id):
+    # Also retire orphaned runs after a server crash.
+    conn.execute("""UPDATE analysis_runs SET status='failed', completed_at=?, progress_detail=NULL,
+                    error_detail='Investigation deadline exceeded. Resume to retry unfinished work.'
+                    WHERE case_id=? AND status NOT IN ('completed','failed')
+                    AND (julianday('now')-julianday(started_at))*86400 > ?""",
+                 (utc_now_iso(), case_id, _deadline()+5))
+
+
+def _create_run(conn, case_id: str, user_id: str, *, unique=False) -> str | None:
     """Insert a new analysis_runs row and return the run_id."""
     run_id = str(uuid.uuid4())
     with transaction(conn):
+        if unique:
+            _expire_interrupted(conn, case_id)
+            if conn.execute("""SELECT 1 FROM analysis_runs WHERE case_id=?
+                               AND status NOT IN ('completed','failed')""", (case_id,)).fetchone():
+                return None
         conn.execute(
             """
             INSERT INTO analysis_runs
@@ -67,46 +97,48 @@ def _update_status(conn, run_id: str, status: str, error: str | None = None) -> 
             conn.execute(
                 """
                 UPDATE analysis_runs
-                SET status = ?, completed_at = ?, error_detail = ?
-                WHERE run_id = ?
+                SET status = ?, progress_detail = NULL, completed_at = ?, error_detail = ?
+                WHERE run_id = ? AND completed_at IS NULL
                 """,
                 (status, utc_now_iso(), error, run_id),
             )
         else:
-            conn.execute(
-                "UPDATE analysis_runs SET status = ? WHERE run_id = ?",
+            updated = conn.execute(
+                "UPDATE analysis_runs SET status = ?, progress_detail = NULL WHERE run_id = ? AND completed_at IS NULL",
                 (status, run_id),
             )
+            if not updated.rowcount:
+                raise RuntimeError("Investigation expired")
 
 
-def _save_extractions(conn, extractions: list[dict]) -> None:
-    """Bulk-insert extraction rows."""
+def _save_extractions(conn, extractions: list[dict]) -> list[dict]:
+    """Retain one copy of each exact extraction within a run and trace duplicates."""
+    duplicates = []
     with transaction(conn):
+        seen = {}
+        for run in {row["run_id"] for row in extractions}:
+            for saved in conn.execute("SELECT * FROM extractions WHERE run_id=?", (run,)):
+                seen[run, saved["file_id"], saved["source_ref"], saved["extracted_text"]] = saved["extraction_id"]
         for row in extractions:
-            conn.execute(
-                """
-                INSERT INTO extractions
-                  (run_id, file_id, source_ref, extracted_text,
-                   entities_json, timestamps_json, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    row["run_id"],
-                    row["file_id"],
-                    row["source_ref"],
-                    row["extracted_text"],
-                    row.get("entities_json", "[]"),
-                    row.get("timestamps_json", "[]"),
-                    utc_now_iso(),
-                ),
-            )
+            key = row["run_id"], row["file_id"], row["source_ref"], row["extracted_text"]
+            if key in seen:
+                duplicates.append(dict(file_id=row["file_id"], source_ref=row["source_ref"],
+                                       retained_claim_id=f"CL-{seen[key]:04d}"))
+                continue
+            seen[key] = conn.execute(
+                """INSERT INTO extractions
+                   (run_id, file_id, source_ref, extracted_text, entities_json, timestamps_json, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (*key, row.get("entities_json", "[]"), row.get("timestamps_json", "[]"), utc_now_iso())
+            ).lastrowid
+    return duplicates
 
 
 def _save_result(conn, run_id: str, result: dict) -> None:
     """Persist the final result JSON in analysis_runs."""
     with transaction(conn):
         conn.execute(
-            "UPDATE analysis_runs SET result_json = ? WHERE run_id = ?",
+            "UPDATE analysis_runs SET result_json = ? WHERE run_id = ? AND completed_at IS NULL",
             (json.dumps(result, ensure_ascii=False), run_id),
         )
 
@@ -135,6 +167,7 @@ async def _run_pipeline(case_id: str, run_id: str, user_id: str) -> None:
     Updates DB status at each stage; catches and records failures.
     """
     conn = get_connection()
+    token = checkpoints.current.set(checkpoints.Checkpoints(conn, case_id, run_id))
     try:
         # --- Stage 1: Extraction ---
         _update_status(conn, run_id, STATUS_EXTRACTING)
@@ -164,7 +197,7 @@ async def _run_pipeline(case_id: str, run_id: str, user_id: str) -> None:
                     "timestamps_json": "[]",
                 })
 
-        _save_extractions(conn, all_extractions)
+        duplicates = _save_extractions(conn, all_extractions)
         logger.info(
             "[run=%s] Extracted %d rows from %d files",
             run_id, len(all_extractions), len(evidence_files),
@@ -175,7 +208,8 @@ async def _run_pipeline(case_id: str, run_id: str, user_id: str) -> None:
         logger.info("[run=%s] Stage: building_claims", run_id)
 
         try:
-            case_state = {}
+            case_state = {"duplicate_extractions": duplicates}
+            checkpoints.current.get().state = case_state
             claim_ids = await run_claims_builder(case_id, run_id, user_id, case_state)
             if not claim_ids:
                 raise ValueError("Analysis incomplete: no usable claims were produced.")
@@ -194,6 +228,12 @@ async def _run_pipeline(case_id: str, run_id: str, user_id: str) -> None:
 
         try:
             case_state["claim_ids"] = claim_ids
+            with transaction(conn):
+                for file in evidence_files:
+                    write_audit(conn, user_id, "analysis.extraction", "processed", file["file_id"], case_id,
+                                f"Run {run_id} · {file['file_id']}", strict=True)
+                write_audit(conn, user_id, "analysis.claims", "saved", case_id=case_id,
+                            detail=f"Run {run_id} · {', '.join(claim_ids)}", strict=True)
             flag_ids = await run_contradiction_check(case_id, run_id, case_state)
             case_state["flag_ids"] = flag_ids
             logger.info("[run=%s] Found %d contradictions", run_id, len(flag_ids))
@@ -219,6 +259,14 @@ async def _run_pipeline(case_id: str, run_id: str, user_id: str) -> None:
             skeptic_results = {}
             case_state.setdefault("analysis_errors", []).append("Skeptic unavailable")
 
+        errors = list(case_state.get("analysis_errors", []))
+        if case_state.get("extraction_warnings") or case_state.get("unreviewed_documents"):
+            errors.append("Some evidence could not be processed")
+        if any(skeptic_results.get(key) in (None, "pending", "error") for key in flag_ids):
+            errors.append("Incomplete Skeptic review")
+        if errors:
+            case_state["analysis_errors"] = list(dict.fromkeys(errors))
+
         # --- Stage 5: Report ---
         _update_status(conn, run_id, STATUS_REPORTING)
         logger.info("[run=%s] Stage: generating_report", run_id)
@@ -230,14 +278,10 @@ async def _run_pipeline(case_id: str, run_id: str, user_id: str) -> None:
             report = {"error": str(exc), "case_id": case_id, "global_case_state": case_state}
 
         # --- Done ---
-        _save_result(conn, run_id, report)
-        errors = list(case_state.get("analysis_errors", []))
-        if case_state.get("extraction_warnings") or case_state.get("unreviewed_documents"):
-            errors.append("Some evidence could not be processed")
-        if any(skeptic_results.get(key) in (None, "pending", "error") for key in flag_ids):
-            errors.append("Incomplete Skeptic review")
         if report.get("error"):
-            errors.append("Report generation failed")
+            _update_status(conn, run_id, STATUS_FAILED, "Report generation failed. Resume investigation.")
+            return
+        _save_result(conn, run_id, report)
         if errors:
             _update_status(conn, run_id, STATUS_FAILED, "Partial analysis: " + ", ".join(dict.fromkeys(errors)))
             return
@@ -251,7 +295,21 @@ async def _run_pipeline(case_id: str, run_id: str, user_id: str) -> None:
         except Exception:
             pass
     finally:
+        checkpoints.current.reset(token)
         conn.close()
+
+
+async def _bounded_pipeline(case_id, run_id, user_id):
+    try:
+        await asyncio.wait_for(_run_pipeline(case_id, run_id, user_id), _deadline())
+    except (TimeoutError, asyncio.CancelledError):
+        with closing(get_connection()) as conn:
+            _update_status(conn, run_id, STATUS_FAILED,
+                           "Investigation deadline reached or interrupted. Resume to retry unfinished work.")
+    except Exception:
+        logger.exception("Investigation worker failed for %s", run_id)
+        with closing(get_connection()) as conn:
+            _update_status(conn, run_id, STATUS_FAILED, "Worker failed. Resume investigation.")
 
 
 # ---------------------------------------------------------------------------
@@ -279,29 +337,19 @@ def run_analysis(case_id: str, user_id: str) -> str:
         if not row:
             raise ValueError(f"Case {case_id} not found")
 
-        run_id = _create_run(conn, case_id, user_id)
+        run_id = _create_run(conn, case_id, user_id, unique=True)
+        if run_id is None:
+            return conn.execute("""SELECT run_id FROM analysis_runs WHERE case_id=?
+                                   ORDER BY started_at DESC, rowid DESC LIMIT 1""", (case_id,)).fetchone()[0]
+        def worker():
+            asyncio.run(_bounded_pipeline(case_id, run_id, user_id))
+        try:
+            threading.Thread(target=worker, daemon=True).start()
+        except RuntimeError:
+            _update_status(conn, run_id, STATUS_FAILED, "Worker could not start")
+            raise
     finally:
         conn.close()
-
-    # Launch async pipeline as a background task
-    # We use asyncio.ensure_future if we're in an async context,
-    # otherwise create a new event loop thread.
-    try:
-        loop = asyncio.get_event_loop()
-        if loop.is_running():
-            asyncio.ensure_future(_run_pipeline(case_id, run_id, user_id))
-        else:
-            import threading
-            def _run():
-                asyncio.run(_run_pipeline(case_id, run_id, user_id))
-            thread = threading.Thread(target=_run, daemon=True)
-            thread.start()
-    except RuntimeError:
-        import threading
-        def _run():
-            asyncio.run(_run_pipeline(case_id, run_id, user_id))
-        thread = threading.Thread(target=_run, daemon=True)
-        thread.start()
 
     return run_id
 
@@ -315,11 +363,12 @@ def get_analysis_status(case_id: str, run_id: str | None = None) -> dict | None:
     """
     conn = get_connection()
     try:
+        _expire_interrupted(conn, case_id)
         if run_id:
             row = conn.execute(
                 """
                 SELECT run_id, case_id, status, started_at, completed_at,
-                       started_by, error_detail
+                       started_by, error_detail, progress_detail
                 FROM analysis_runs
                 WHERE run_id = ? AND case_id = ?
                 """,
@@ -329,7 +378,7 @@ def get_analysis_status(case_id: str, run_id: str | None = None) -> dict | None:
             row = conn.execute(
                 """
                 SELECT run_id, case_id, status, started_at, completed_at,
-                       started_by, error_detail
+                       started_by, error_detail, progress_detail
                 FROM analysis_runs
                 WHERE case_id = ?
                 ORDER BY started_at DESC
@@ -344,7 +393,8 @@ def get_analysis_status(case_id: str, run_id: str | None = None) -> dict | None:
         return {
             "run_id": row["run_id"],
             "case_id": row["case_id"],
-            "status": row["status"],
+            "status": display_status(row),
+            "progress_detail": row["progress_detail"],
             "started_at": row["started_at"],
             "completed_at": row["completed_at"],
             "started_by": row["started_by"],
@@ -364,14 +414,14 @@ def get_analysis_result(case_id: str, run_id: str | None = None) -> dict | None:
     try:
         if run_id:
             row = conn.execute(
-                "SELECT status, result_json FROM analysis_runs WHERE run_id = ? AND case_id = ?",
+                "SELECT status, error_detail, result_json FROM analysis_runs WHERE run_id = ? AND case_id = ?",
                 (run_id, case_id),
             ).fetchone()
         else:
             row = conn.execute(
                 """
-                SELECT status, result_json FROM analysis_runs
-                WHERE case_id = ? AND status = 'completed'
+                SELECT status, error_detail, result_json FROM analysis_runs
+                WHERE case_id = ? AND result_json IS NOT NULL AND (status='completed' OR error_detail LIKE 'Partial analysis:%')
                 ORDER BY started_at DESC LIMIT 1
                 """,
                 (case_id,),
@@ -380,6 +430,14 @@ def get_analysis_result(case_id: str, run_id: str | None = None) -> dict | None:
         if not row or not row["result_json"]:
             return None
 
-        return json.loads(row["result_json"])
+        report = json.loads(row["result_json"])
+        if display_status(row) == "partial" and "analysis_status" not in report:
+            # Legacy partial reports predate the explicit warning in the hashed payload.
+            report["analysis_status"] = "partial"
+            report["unverified"] = [row["error_detail"]]
+            report["original_report_hash"] = report.pop("report_hash_sha256", None)
+            body = json.dumps(report, sort_keys=True, ensure_ascii=False)
+            report["report_hash_sha256"] = hashlib.sha256(body.encode()).hexdigest()
+        return report
     finally:
         conn.close()

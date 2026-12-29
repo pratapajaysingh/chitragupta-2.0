@@ -138,6 +138,9 @@ async def _extract_pdf(content: bytes, file_id: str) -> list[RawExtraction]:
         in_statement = False
         for match in re.finditer(r"\S[\s\S]*?(?:[.!?](?=\s|$)|(?=\n\s*\n)|\Z)", page_text):
             sentence = " ".join(match.group().split())
+            if re.fullmatch(r"Page\s+\d+\s+of\s+\d+", sentence, re.I):
+                in_statement = False
+                continue
             attribution = re.search(r"([A-Z][\w'-]+(?: [A-Z][\w'-]+){1,3}) states:", match.group().splitlines()[-1])
             if not attribution:
                 attribution = re.search(r"([A-Z][\w'-]+ [A-Z][\w'-]+) states:", sentence)

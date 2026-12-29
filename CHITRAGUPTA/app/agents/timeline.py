@@ -19,7 +19,9 @@ def expand_events(claim: dict) -> list[dict]:
     when = claim.get("when")
     if not when or not text:
         return []
-    clocks = list(_CLOCK.finditer(text))
+    # Structured rows have a recording time separate from times quoted in the statement.
+    recorded = re.search(r"(?:^|\|)\s*recorded_at:\s*(\d{1,2}:\d{2})\s*(?:\||$)", text, re.I)
+    clocks = [m for m in _CLOCK.finditer(text) if not recorded or m.span() != recorded.span(1)]
     base = {"speaker": speaker_of(claim.get("source_ref")), "text": text,
             "source_ref": claim.get("source_ref")}
     # A full date-time already names its own instant; do not replace it.

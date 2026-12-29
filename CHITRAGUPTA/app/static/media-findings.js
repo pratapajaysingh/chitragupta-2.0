@@ -34,7 +34,7 @@
             const data = await res.json();
             if (ticket !== version) return;
             status.textContent = 'Analysis: ' + data.status.replaceAll('_',' ') + (data.error ? ' · '+data.error : '');
-            if (!['completed','failed'].includes(data.status)) {
+            if (!['completed','partial','failed'].includes(data.status)) {
                 timer = setTimeout(() => load(caseId, data.run_id), 2500);
                 return;
             }

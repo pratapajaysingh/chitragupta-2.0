@@ -257,6 +257,12 @@
             <section class="view-content" id="v-gr">
                 <h1 class="text-2xl font-black mb-1">Connection Network (Neo4j View)</h1>
                 <p class="text-xs text-slate-400 mb-4">Select any node to view underlying records stored in PostgreSQL.</p>
+                <div class="flex flex-wrap items-center gap-4 text-xs mb-3">
+                    <label>Focus <select id="graph-focus" class="bg-slate-900 text-white p-2"><option value="">All entities</option></select></label>
+                    <label><input type="checkbox" id="show-cooccurrence" checked> Show co-occurrences</label>
+                    <span class="text-blue-400">Blue · Explicit relation</span>
+                    <span class="text-amber-400">Amber · Co-occurrence or uncertain link</span>
+                </div>
                 <div class="graph">
                     <div class="gbox relative">
                         <div class="absolute top-2 right-2 z-10 flex text-[11px] font-bold">
@@ -669,6 +675,7 @@
 
         function renderNetworkGraph() {
             const svg = document.getElementById('network-svg');
+            if (window.graphLinkVisible && svg.querySelector('.node')) return;
             const linesHTML = edges.map(e =>
                 `<line x1="${nodes[e[0]][1]}" y1="${nodes[e[0]][2]}" x2="${nodes[e[1]][1]}" y2="${nodes[e[1]][2]}"
                       stroke="${e[2] ? '#ff4d5e' : '#1a2d4a'}" stroke-width="${e[2] ? 3 : 2}" stroke-opacity="${edgeLevels[e[3] || 0] === 'co_occurrence' ? 0.35 : 0.9}" ${e[2] || edgeLevels[e[3] || 0] === 'co_occurrence' ? 'stroke-dasharray="6 4"' : ''}><title>${edgeLabels[e[3] || 0] || 'co-occurrence'}</title></line>`
@@ -712,7 +719,10 @@
                 }
                 const data = {
                     nodes: nodes.map((n, i) => ({ id: i, name: n[0], type: n[3], val: n[4] })),
-                    links: edges.map((e, i) => ({ source: e[0], target: e[1], conflict: !!e[2], weak: edgeLevels[i] === 'co_occurrence', label: edgeLabels[i] || '' }))
+                    links: edges.map((e, i) => ({ source: e[0], target: e[1], conflict: !!e[2],
+                        level: edgeLevels[e[3] ?? i], label: edgeLabels[e[3] ?? i] || '' }))
+                        .filter(link => !window.graphLinkVisible || window.graphLinkVisible(
+                            link.source, link.target, link.conflict ? 'conflict' : link.level))
                 };
                 if (!graph3D) {
                     graph3D = ForceGraph3D()(el)
@@ -722,7 +732,7 @@
                         .nodeVal(n => (n.val || 10) / 4)
                         .nodeOpacity(0.92)
                         .nodeResolution(20)
-                        .linkColor(l => l.conflict ? '#ff4d5e' : '#3b5f8f')
+                        .linkColor(l => l.conflict ? '#ff4d5e' : l.level === 'explicit_relation' ? '#3b8cff' : '#f2b84b')
                         .linkWidth(l => l.conflict ? 2.5 : 1)
                         .linkOpacity(0.7)
                         .linkLabel('label')
@@ -792,6 +802,7 @@
         }
 
         async function refreshNetworkGraph() {
+            if (window.loadGraph) return window.loadGraph();
             if (!ACTIVE_CASE_ID) { renderNetworkGraph(); setGraphMode(graphMode); return; }
             try {
                 if (!await window.loadIdentityQuestions(ACTIVE_CASE_ID)) return;

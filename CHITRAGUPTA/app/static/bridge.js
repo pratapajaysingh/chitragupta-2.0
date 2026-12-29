@@ -203,6 +203,9 @@
                     const runStatus = data.run_status || 'idle';
                     const modelName = data.model || 'qwen3:4b';
                     const modelOnline = data.model_online !== false;
+                    const health = data.model_health || {};
+                    const modelState = health.cooldown_seconds ? `COOLDOWN ${health.cooldown_seconds}s`
+                        : modelOnline ? 'ONLINE' : 'OFFLINE';
 
                     // Expose to dashboard JS so startAgentPolling stays in sync
                     window._activeCaseId = activeCaseId;
@@ -210,10 +213,10 @@
                     if (agents.length > 0) {
                         const container = document.getElementById('agents-bar');
                         if (container) {
-                            const modelPill = `<div class="ag ${modelOnline ? 'on' : 'wait'} llm-status-pill" title="LLM Backend: ${modelName} @ 100.88.109.124:11434" style="border-color:${modelOnline ? 'var(--green2)' : 'var(--line)'};">
+                            const modelPill = `<div class="ag ${modelOnline ? 'on' : 'wait'} llm-status-pill" title="${modelName} · Last request ${health.outcome || "unknown"} · ${health.latency_ms ?? "–"} ms" style="border-color:${modelOnline ? 'var(--green2)' : 'var(--line)'};">
                                 <i class="dot"></i>
                                 <span style="color:${modelOnline ? 'var(--text)' : 'var(--mute)'}; font-weight:700;">${modelName}</span>
-                                <span style="font-size:9px; letter-spacing:0.8px; font-weight:800; color:${modelOnline ? 'var(--green)' : 'var(--amber)'};">${modelOnline ? 'ONLINE' : 'OFFLINE'}</span>
+                                <span style="font-size:9px; letter-spacing:0.8px; font-weight:800; color:${modelOnline ? 'var(--green)' : 'var(--amber)'};">${modelState}</span>
                             </div>`;
 
                             const agentsHtml = agents.map(a => {
@@ -243,7 +246,7 @@
                                     <strong style="color:#60a5fa;">${activeAgent}</strong>
                                     <span style="color:#94a3b8;">— ${desc}</span>
                                 </div>`;
-                            } else if (runStatus === 'completed' || data.progress_detail) {
+                            } else if (runStatus === 'completed') {
                                 const detailText = data.progress_detail || 'Investigation Complete — all agents finished successfully.';
                                 bannerEl.innerHTML = `<div class="pipeline-banner flex items-center gap-2" style="color:#34d399; background:rgba(16,185,129,0.08); border-color:rgba(16,185,129,0.25);">
                                     <i data-lucide="check-circle-2" class="w-3.5 h-3.5" style="color:#34d399;"></i>
@@ -467,36 +470,46 @@
         }
 
         // --- Trigger Pipeline & Real-Time Polling ---
-        async function triggerAnalysis() {
+        let tracking = false;
+        function showRun(stage, detail) {
+            const button = document.getElementById('btn-run-analysis');
             const badge = document.getElementById('analysis-live-badge');
-            if (badge) badge.textContent = "Starting AI Pipeline...";
-
-            if (typeof window.showToast === 'function') {
-                window.showToast("Starting autonomous AI agent pipeline (Extraction → Claims → Contradictions → Skeptic → Graph)...", "info");
+            const report = document.getElementById('partial-report');
+            const partial = stage === 'partial';
+            const retry = partial || stage === 'failed';
+            tracking = !retry && stage !== 'completed';
+            if (button) {
+                button.disabled = tracking;
+                button.querySelector('span').textContent = tracking ? 'Investigation running…'
+                    : retry ? 'Resume Investigation' : 'Start Autonomous AI Investigation';
             }
+            if (report) report.hidden = !partial;
+            if (badge) {
+                badge.style.color = retry ? '#fbbf24' : '';
+                badge.textContent = partial ? 'Unverified findings · ' + detail : detail;
+            }
+        }
 
+        async function triggerAnalysis() {
+            if (tracking) return;
+            showRun('pending', 'Starting investigation…');
             try {
-                const res = await apiFetch(`/cases/${activeCaseId}/analyze`, { method: 'POST' });
-                if (res.ok) {
-                    const data = await res.json();
-                    pollPipelineStatus(data.run_id);
-                    window.loadMediaFindings(activeCaseId, data.run_id);
-                } else {
-                    const err = await res.json();
-                    console.warn("[Chitragupta Bridge] Pipeline start failed:", err);
-                    if (badge) badge.textContent = "";
-                }
+                const res = await apiFetch(`/cases/${activeCaseId}/analyze`, {
+                    method: 'POST', signal: AbortSignal.timeout(15000)
+                });
+                if (!res.ok) throw Error('Unable to start investigation.');
+                const data = await res.json();
+                pollPipelineStatus(data.run_id);
+                window.loadMediaFindings(activeCaseId, data.run_id);
             } catch (e) {
-                console.error("[Chitragupta Bridge] Pipeline trigger error:", e);
-                if (badge) badge.textContent = "";
+                showRun('failed', 'Could not confirm start. Resume to reconnect.');
             }
         }
         window.triggerAnalysis = triggerAnalysis;
 
         function pollPipelineStatus(runId) {
-            let lastStage = "";
-            const badge = document.getElementById('analysis-live-badge');
-
+            let busy = false;
+            let errors = 0;
             // Human-friendly stage name map
             const STAGE_LABELS = {
                 "pending":                  "Case Coordinator — starting…",
@@ -510,50 +523,30 @@
             };
 
             const interval = setInterval(async () => {
+                if (busy) return;
+                busy = true;
                 try {
-                    const res = await apiFetch(`/cases/${activeCaseId}/analysis/status?run_id=${runId}`);
-                    if (res.ok) {
-                        const statusData = await res.json();
-                        const stage = statusData.status;
-                        const label = statusData.progress_detail || STAGE_LABELS[stage] || stage.replace(/_/g, ' ').toUpperCase();
-
-                        if (badge) badge.textContent = label;
-
-                        // Continuously refresh agent bar during run to update live progress
-                        await loadAgents();
-
-                        if (stage !== lastStage) {
-                            lastStage = stage;
-                            if (typeof window.showToast === 'function') {
-                                window.showToast(`AI Pipeline: ${label}`, 'info');
-                            }
-                        }
-
-                        if (stage === 'completed') {
-                            clearInterval(interval);
-                            if (badge) badge.textContent = "Checking entity identities…";
-                            if (typeof window.showToast === 'function') {
-                                window.showToast("Claims ready. Checking graph identities.", "success");
-                            }
-                            await loadEvidence();
-                            await loadAgents();
-                            await loadTimeline('utc');
-                            await loadFlags();
-                            await loadGraph();
-                            await loadAudit();
-                            await loadReport();
-                        } else if (stage === 'failed') {
-                            clearInterval(interval);
-                            if (badge) badge.textContent = statusData.error_detail || "Analysis Failed";
-                            await loadFlags();
-                            await loadTimeline('utc');
-                            if (typeof window.showToast === 'function') {
-                                window.showToast(`Analysis failed: ${statusData.error_detail || 'Unknown error'}`, 'error');
-                            }
-                        }
+                    const res = await apiFetch(`/cases/${activeCaseId}/analysis/status?run_id=${runId}`,
+                        {signal: AbortSignal.timeout(10000)});
+                    if (!res.ok) throw Error('Status unavailable');
+                    const data = await res.json();
+                    errors = 0;
+                    const stage = data.status;
+                    showRun(stage, data.error_detail || data.progress_detail || STAGE_LABELS[stage] || stage);
+                    if (!tracking) {
+                        clearInterval(interval);
+                        const refresh = [loadEvidence(), loadTimeline('utc'), loadFlags(), loadAudit(), loadReport()];
+                        if (stage === 'completed') refresh.push(loadGraph());
+                        void Promise.allSettled(refresh);
                     }
+                    void loadAgents();
                 } catch (err) {
-                    console.warn("[Chitragupta Bridge] Status polling error:", err);
+                    if (++errors >= 3) {
+                        clearInterval(interval);
+                        showRun('failed', 'Status unavailable. Resume to reconnect to the investigation.');
+                    }
+                } finally {
+                    busy = false;
                 }
             }, 2500);
         }
@@ -569,6 +562,7 @@
                         <i data-lucide="play" class="w-3.5 h-3.5 inline mr-1.5"></i>
                         <span>Start Autonomous AI Investigation</span>
                     </button>
+                    <button hidden id="partial-report" class="btn-custom text-xs">View Partial Report</button>
                     <span id="analysis-live-badge" class="text-xs mono text-emerald-400 font-semibold"></span>
                 `;
                 card.appendChild(btnContainer);
@@ -576,6 +570,18 @@
 
                 const btn = document.getElementById('btn-run-analysis');
                 if (btn) btn.addEventListener('click', triggerAnalysis);
+                document.getElementById('partial-report').onclick = async () => {
+                    await loadReport();
+                    document.getElementById('report-dialog')?.showModal();
+                };
+                apiFetch(`/cases/${activeCaseId}/analysis/status`).then(async res => {
+                    if (!res.ok) return;
+                    const data = await res.json();
+                    if (tracking || data.status === 'completed') return;
+                    showRun(data.status, data.error_detail || data.progress_detail || 'Reconnecting…');
+                    if (tracking) pollPipelineStatus(data.run_id);
+                }).catch(() => {});
+
             }
         }
 
@@ -761,8 +767,6 @@
                 if (res.ok) {
                     const graph = await res.json();
                     if (caseId !== activeCaseId) return;
-                    const badge = document.getElementById('analysis-live-badge');
-                    if (badge && badge.textContent === "Checking entity identities…") badge.textContent = "Analysis Complete ✓";
                     if (graph.nodes && graph.nodes.length > 0) {
                         window._currentGraphNodes = graph.nodes;
                         window._currentGraphEdges = graph.edges || [];
@@ -807,12 +811,13 @@
                                     const isConflict = !!e.conflict;
                                     const weak = !isConflict && e.evidence_level !== 'explicit_relation';
                                     return `
-                                        <line x1="${n1.x}" y1="${n1.y}" x2="${n2.x}" y2="${n2.y}"
+                                        <path d="M ${n1.x} ${n1.y} L ${n2.x} ${n2.y}" fill="none"
+                                              data-from="${sourceIdx}" data-to="${targetIdx}"
                                               data-evidence="${weak && e.evidence_level !== 'uncertain' ? 'weak' : 'strong'}"
-                                              stroke="${isConflict ? '#ff4d5e' : e.evidence_level === 'uncertain' ? '#fbbf24' : weak ? '#48668c' : '#4adeba'}"
+                                              stroke="${isConflict ? '#ff4d5e' : e.evidence_level === 'uncertain' ? '#fbbf24' : weak ? '#f2b84b' : '#3b8cff'}"
                                               stroke-width="${isConflict ? 3 : weak ? 1 : 2}"
                                               stroke-opacity="${weak ? 0.55 : 1}"
-                                              ${isConflict || e.evidence_level === 'uncertain' ? 'stroke-dasharray="6 4"' : ''}><title>${String([e.directed ? e.source+' -> '+e.target : '', e.relation, e.evidence_level, ...(e.quotes || []).map(q=>[q.claim_id,q.source_file_id,q.source_ref,q.when,q.text].filter(Boolean).join(' - ')), ...(e.claims || [])].join(' · ')).replaceAll('&','&amp;').replaceAll('<','&lt;')}</title></line>
+                                              ${isConflict || e.evidence_level === 'uncertain' ? 'stroke-dasharray="6 4"' : ''}><title>${String([e.directed ? e.source+' -> '+e.target : '', e.relation, e.evidence_level, ...(e.quotes || []).map(q=>[q.claim_id,q.source_file_id,q.source_ref,q.when,q.text].filter(Boolean).join(' - ')), ...(e.claims || [])].join(' · ')).replaceAll('&','&amp;').replaceAll('<','&lt;')}</title></path>
                                     `;
                                 }).join('');
                             }
@@ -830,21 +835,28 @@
                             `).join('');
 
                             svg.innerHTML = linesHTML + nodesHTML;
-                            let toggle = document.getElementById('show-cooccurrence');
-                            if (!toggle) {
-                                const label = document.createElement('label');
-                                label.className = 'block text-xs text-slate-300 mb-2';
-                                toggle = document.createElement('input');
-                                toggle.id = 'show-cooccurrence';
-                                toggle.type = 'checkbox';
-                                toggle.checked = true;
-                                label.append(toggle, ' Show co-occurrence in 2D · Green = explicit · Dashed amber = uncertain');
-                                svg.before(label);
+                            const toggle = document.getElementById('show-cooccurrence');
+                            const focus = document.getElementById('graph-focus');
+                            const previous = focus.value;
+                            focus.replaceChildren(new Option('All entities', ''));
+                            mappedNodes.forEach(n => focus.add(new Option(n.label || n.id, n.id)));
+                            focus.value = mappedNodes.some(n => n.id === previous) ? previous : '';
+                            window.graphLinkVisible = (from, to, level) => {
+                                if (!toggle.checked && level === 'co_occurrence') return false;
+                                return !focus.value || [from, to].some(i => mappedNodes[i]?.id === focus.value);
+                            };
+                            function filterLinks() {
+                                svg.querySelectorAll('path[data-evidence]').forEach(path => {
+                                    const {from, to, evidence} = path.dataset;
+                                    const level = evidence === 'weak' ? 'co_occurrence' : 'explicit_relation';
+                                    path.style.display = window.graphLinkVisible(from, to, level) ? '' : 'none';
+                                });
                             }
-                            toggle.onchange = () => svg.querySelectorAll('[data-evidence="weak"]').forEach(line => {
-                                line.style.display = toggle.checked ? '' : 'none';
-                            });
-                            toggle.onchange();
+                            toggle.onchange = focus.onchange = () => {
+                                filterLinks();
+                                if (window.graphMode === '3d') window.render3DGraph?.();
+                            };
+                            filterLinks();
                         }
 
                         // 3. Render 3D if 3D mode is active
@@ -977,6 +989,7 @@
             if (dialogList && report.case_summary) {
                 const cs = report.case_summary;
                 dialogList.innerHTML = `
+                    ${report.analysis_status === 'partial' ? '<li class="text-amber-400">Partial report · Incomplete checks remain unverified</li>' : ''}
                     <li><b>${cs.total_evidence_files || 0}</b> files sealed: <b>${cs.verified_files || 0}</b> verified, <b>${cs.tampered_files || 0}</b> tampered, <b>${cs.quarantined_files || 0}</b> quarantined</li>
                     <li><b>${cs.total_claims_extracted || 0}</b> extracted timeline claims</li>
                     <li><b>${cs.total_contradictions_found || 0}</b> contradiction flags: <span class="font-bold text-rose-600">${cs.contradictions_survived || 0} confirmed</span>, <span class="font-bold text-slate-600">${cs.contradictions_explained || 0} dismissed</span></li>
@@ -1064,14 +1077,15 @@
             `).join('');
 
             previewEl.innerHTML = `
+                ${report.analysis_status === 'partial' ? '<p class="text-amber-400">Partial report · Incomplete checks remain unverified</p>' : ''}
                 <!-- Action Toolbar -->
                 <div class="bg-[#151a22] border border-[#2a2a2a] p-4 flex flex-wrap items-center justify-between gap-3 shadow-lg">
                     <div>
                         <div class="text-[10px] font-black tracking-widest uppercase text-emerald-400 flex items-center gap-1.5">
                             <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-400"></i>
-                            <span>Section 65B Indian Evidence Act / Section 63 BSA 2023 Compliant</span>
+                            <span>${report.analysis_status === 'partial' ? 'Incomplete investigation' : 'Forensic investigation'}</span>
                         </div>
-                        <h2 class="text-base font-extrabold text-white mt-0.5">Autonomous Court-Ready Forensic Dossier</h2>
+                        <h2 class="text-base font-extrabold text-white mt-0.5">Forensic Investigation Report</h2>
                         <p class="mono text-xs text-slate-400">Case: ${report.case_name || activeCaseId} (${report.case_id || activeCaseId}) · Generated: ${report.generated_at || 'Just now'}</p>
                     </div>
                     <div class="flex items-center space-x-2">

@@ -13,6 +13,7 @@ import asyncio
 import json
 import logging
 import os
+from . import checkpoints
 import re
 import sqlite3
 from typing import Any
@@ -135,12 +136,21 @@ def _source_entities(values, text):
 
 
 async def _pdf_batches(rows):
-    """Reuse identical PDF rows within a run only. Bind responses to exact input."""
+    """Reuse validated rows for identical evidence. Bind responses to exact input."""
     keys = list(dict.fromkeys((r["file_id"], r["source_ref"], r["extracted_text"]) for r in rows
                 if r["file_type"] == "pdf" and not r["extracted_text"].startswith("[")
                 and len(r["extracted_text"]) <= 1800))
     cache = {}
-    gate = asyncio.Semaphore(3)
+    journal = checkpoints.current.get()
+    total = len(keys)
+    if journal:
+        for key in keys:
+            saved = journal.read(journal.key("pdf", key))
+            if saved is not None:
+                cache[key] = saved
+        keys = [key for key in keys if key not in cache]
+        journal.progress("PDF classification", len(cache), total)
+    gate = asyncio.Semaphore(2)
     stopped = asyncio.Event()
     timed_out = set()
 
@@ -186,12 +196,16 @@ async def _pdf_batches(rows):
                     continue
                 cache[group[i]] = dict(entities=values, roles=item.get("roles",[]), text=text,
                                       claim_type="document_text")
-    size = 8
+                if journal:
+                    journal.write(journal.key("pdf", group[i]), cache[group[i]])
+            if journal:
+                journal.progress("PDF classification", len(cache), total)
+    size = max(1, int(os.getenv("PDF_CLASSIFICATION_BATCH_SIZE", "4")))
     await asyncio.gather(*(classify(keys[i:i+size]) for i in range(0,len(keys),size)))
     # Retry only missed rows, still in batches. Never expand a timeout to N network calls.
     missing = [key for key in keys if key not in cache]
-    if missing and not stopped.is_set():
-        retry_size = size // 2 if timed_out else size
+    if missing and not stopped.is_set() and llm_client.retry_enabled():
+        retry_size = max(1, size // 2) if timed_out else size
         await asyncio.gather(*(classify(missing[i:i+retry_size],retry=True)
                                for i in range(0,len(missing),retry_size)))
     for key in missing:

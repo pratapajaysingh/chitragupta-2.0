@@ -7,6 +7,8 @@ comprehensive report as a dict (JSON-serializable) and optionally a PDF.
 
 from __future__ import annotations
 
+from .checkpoints import note_files
+
 import hashlib
 import json
 import logging
@@ -16,6 +18,7 @@ from pathlib import Path
 from ..vault.writer import VaultWriter
 from ..vault.notes import parse_note
 from ..db import get_connection
+from ..case_metadata import display_name
 from .network import run_network_analysis
 from .timeline import expand_events
 
@@ -53,7 +56,7 @@ def _load_all_vault_data(case_id: str) -> dict:
     # Claims
     claims_dir = case_path / "claims"
     if claims_dir.exists():
-        for md_file in sorted(claims_dir.glob("*.md")):
+        for md_file in note_files(claims_dir, case_id, "claim"):
             if md_file.name.startswith("."):
                 continue
             try:
@@ -70,7 +73,7 @@ def _load_all_vault_data(case_id: str) -> dict:
     # Flags — categorize by verdict
     flags_dir = case_path / "flags"
     if flags_dir.exists():
-        for md_file in sorted(flags_dir.glob("*.md")):
+        for md_file in note_files(flags_dir, case_id, "flag"):
             if md_file.name.startswith("."):
                 continue
             try:
@@ -135,6 +138,7 @@ def _render_report_dict(
                                           for c in vault_data["claims"]])
     evidence = vault_data["evidence"]
     claims = vault_data["claims"]
+    by_id = {c["claim_id"]: c for c in claims}
     flags_survived = vault_data["flags_survived"]
     flags_explained = vault_data["flags_explained"]
     flags_pending = vault_data["flags_pending"]
@@ -143,7 +147,7 @@ def _render_report_dict(
     report = {
         "report_type": "forensic_analysis_report",
         "case_id": case_id,
-        "case_name": case_meta.get("name", case_id),
+        "case_name": display_name(case_meta.get("name")),
         "created_by": case_meta.get("created_by", "unknown"),
         "case_created_at": case_meta.get("created_at", ""),
         "generated_at": generated_at,
@@ -173,7 +177,7 @@ def _render_report_dict(
                 "ledger_entry": e.get("ledger_entry"),
                 "uploaded_by": e.get("uploaded_by", ""),
                 "uploaded_at": e.get("uploaded_at", ""),
-                "claims_count": len(e.get("claims", [])),
+                "claims_count": sum(c.get("source_file_id") == e.get("id") for c in claims),
             }
             for e in evidence
         ],
@@ -224,6 +228,8 @@ def _render_report_dict(
                 "entities": f.get("entities", []),
                 "skeptic_verdict": f.get("skeptic_verdict", ""),
                 "reviewer_decision": f.get("reviewer_decision"),
+                "sources": [{field: by_id[cid].get(field) for field in ("claim_id", "source_file_id", "source_ref")}
+                            for cid in (f.get("claim_a"), f.get("claim_b")) if cid in by_id],
             }
             for f in flags_survived
         ],
@@ -290,6 +296,9 @@ async def run_report_generation(case_id: str, case_state: dict | None = None) ->
     # Compute tamper-evident hash of the report body
     if case_state is not None:
         report["global_case_state"] = case_state
+        if case_state.get("analysis_errors"):
+            report["analysis_status"] = "partial"
+            report["unverified"] = case_state["analysis_errors"]
     report_json = json.dumps(report, sort_keys=True, ensure_ascii=False)
     report_hash = hashlib.sha256(report_json.encode("utf-8")).hexdigest()
     report["report_hash_sha256"] = report_hash
