@@ -51,6 +51,7 @@ def test_witness_and_cctv_final_export(client, officer_headers, tmp_path, monkey
         return {"conflicts":[]}
 
     monkeypatch.setattr(extractor,"acoustic_events",acoustic)
+    monkeypatch.setenv("VISION_MODEL", "qwen3-vl:4b")
     monkeypatch.setattr(extractor.llm_client,"chat_json",models)
     run = post(root+"/analyze")["run_id"]
     def get(path):

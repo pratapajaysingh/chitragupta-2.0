@@ -8,7 +8,9 @@ For each flag, reads both source claims and asks the LLM to give a verdict:
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import re
 import json
 from pathlib import Path
 
@@ -38,7 +40,8 @@ def _load_flags(case_id: str) -> list[dict]:
             if fm.get("type") == "flag" and fm.get("skeptic_verdict") is None:
                 flags.append(fm)
         except Exception as exc:
-            logger.warning("Could not read flag %s: %s", md_file.name, exc)
+            logger.exception("Could not read flag %s", md_file.name)
+            raise
 
     return flags
 
@@ -97,6 +100,19 @@ async def _review_quoted(flag: dict, claim_a: str, claim_b: str) -> str:
         return "pending"
     quoted = (isinstance(qa, str) and isinstance(qb, str) and len(qa.strip()) >= 8
               and len(qb.strip()) >= 8 and qa in claim_a and qb in claim_b)
+    if relation == "incompatible" and quoted:
+        for interval, event in ((claim_a,claim_b),(claim_b,claim_a)):
+            if (re.search(r"\b(?:remained|stayed|was|were)\b.*\buntil\b",interval,re.I)
+                    and not re.search(r"\b(?:since|from|between|throughout)\b",interval,re.I)
+                    and re.search(r"\b(?:left|leave|exit\w*|depart\w*)\b",event,re.I)):
+                flag["skeptic_reasoning"] = "Only the interval end is stated. Verify its start and possible overlap before confirmation."
+                return "pending"
+    if relation == "incompatible" and re.search(r"\b(?:cannot|could not|unable to|did not)\s+(?:identify|confirm|see|read|verify)\b", claim_a+" "+claim_b, re.I):
+        flag["skeptic_reasoning"] = "Observation or identification is limited. Verify scope before confirming."
+        return "pending"
+    if relation == "uncertain" and quoted and reasoning:
+        flag["skeptic_reasoning"] = reasoning
+        return "pending"
     if relation == "compatible" and quoted and reasoning:
         verdict = "explained_away"
     elif relation == "incompatible" and quoted and reasoning:
@@ -134,8 +150,11 @@ async def _review_flag(case_id: str, flag: dict, media=None) -> str:
             if reason:
                 flag["skeptic_reasoning"] = reason
                 return "explained_away"
-        if conflict_type == "needs_verification":
+        if conflict_type == "needs_verification" or "Travel feasibility unknown." in description:
             flag["skeptic_reasoning"] = description + " Verify the event and timing against the original sources."
+            return "pending"
+        if conflict_type in {"departure","possession","semantic"} and any(not q or q.startswith(("[Claim ", "[Could not read")) for q in (claim_a_text, claim_b_text)):
+            flag["skeptic_reasoning"] = "Missing source statement. Verify both claims."
             return "pending"
         if conflict_type == "possession" and a and b:
             flag["skeptic_reasoning"] = (
@@ -223,14 +242,17 @@ async def run_skeptic_review(case_id: str, case_state=None) -> dict[str, str]:
         media = {m["claim_id"]:m for m in case_state["media_claims"]}
         flags = [f for f in flags if f["flag_id"] in case_state["flag_ids"]]
 
-    for flag in flags:
+    gate = asyncio.Semaphore(3)
+
+    async def review_one(flag):
         flag_id = flag["flag_id"]
         observation = media.get(flag["claim_b"])
         if flag["conflict_type"] in ("audio_statement","video_statement") and observation is None:
             results[flag_id] = "pending"
-            continue
+            return
         try:
-            verdict = await _review_flag(case_id, flag, observation) if observation else await _review_flag(case_id, flag)
+            async with gate:
+                verdict = await _review_flag(case_id, flag, observation) if observation else await _review_flag(case_id, flag)
         except Exception as exc:
             logger.warning("Review failed for %s: %s", flag_id, type(exc).__name__)
             verdict = "pending"
@@ -238,7 +260,7 @@ async def run_skeptic_review(case_id: str, case_state=None) -> dict[str, str]:
             if case_state is not None and flag.get("review_error"):
                 case_state.setdefault("analysis_errors", []).append(flag["review_error"])
             results[flag_id] = verdict
-            continue
+            return
 
         try:
             writer.set_flag_review(case_id, flag_id, skeptic_verdict=None if verdict == "pending" else verdict,
@@ -248,4 +270,5 @@ async def run_skeptic_review(case_id: str, case_state=None) -> dict[str, str]:
             logger.warning("Failed to update flag %s verdict: %s", flag_id, exc)
             results[flag_id] = "error"
 
+    await asyncio.gather(*(review_one(f) for f in flags))
     return results

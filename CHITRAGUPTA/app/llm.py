@@ -4,10 +4,50 @@ from __future__ import annotations
 
 import json
 import logging
+import asyncio
+import os
+import time
+import threading
+from email.utils import parsedate_to_datetime
+
+_gate = threading.Lock()
+_next_call = 0.0
+_blocked_until = 0.0
+
+
+async def _reserve_request():
+    global _next_call
+    interval = 60 / max(1, float(os.getenv("LLM_RPM", "30")))
+    while True:
+        with _gate:
+            now = time.monotonic()
+            if now < _blocked_until:
+                raise LLMError("Provider cooldown (429)")
+            delay = _next_call - now
+            if delay <= 0:
+                _next_call = now + interval
+                return
+        await asyncio.sleep(delay)
+
+
+def _cooldown(exc, fallback):
+    global _blocked_until
+    raw = getattr(getattr(exc, "response", None), "headers", {}).get("retry-after")
+    try:
+        delay = float(raw)
+    except (ValueError, TypeError):
+        try:
+            delay = parsedate_to_datetime(raw).timestamp() - time.time()
+        except (TypeError, ValueError, OverflowError, AttributeError):
+            delay = fallback
+    with _gate:
+        _blocked_until = max(_blocked_until, time.monotonic() + max(1, delay))
+    return max(1, delay)
+
 import re
 from typing import Any
 
-from openai import AsyncOpenAI
+from openai import AsyncOpenAI, APITimeoutError
 
 from .config import get_settings
 
@@ -16,6 +56,10 @@ logger = logging.getLogger(__name__)
 
 class LLMError(Exception):
     """Raised when the LLM call fails."""
+
+
+class LLMTimeoutError(LLMError):
+    """The provider exceeded its configured per-request deadline."""
 
 
 class LLMNotConfiguredError(LLMError):
@@ -114,26 +158,36 @@ async def chat(
     effective_model = model or settings.llm_model
 
     try:
-        transport = client.with_options(max_retries=0) if model == "qwen3.5:9b" else client
+        transport = client.with_options(max_retries=0)
         extra_body = None
         if (
             settings.llm_base_url.rstrip("/") == "https://integrate.api.nvidia.com/v1"
             and effective_model in {"nvidia/nemotron-3.5-lightning-30b-a3b", "qwen/qwen4-35b-a3b"}
         ):
             extra_body = {"chat_template_kwargs": {"enable_thinking": False}}
-        response = await transport.chat.completions.create(
-            model=effective_model,
-            messages=messages,  # type: ignore[arg-type]
-            stream=False,
-            extra_body=extra_body,
-        )
+        for attempt in range(3):
+            await _reserve_request()
+            try:
+                response = await asyncio.wait_for(transport.chat.completions.create(
+                    model=effective_model, messages=messages, stream=False, extra_body=extra_body,
+                    temperature=temperature), timeout=float(settings.llm_timeout_seconds))
+                break
+            except (TimeoutError, APITimeoutError) as exc:
+                raise LLMTimeoutError(f"Provider timeout ({settings.llm_timeout_seconds}s)") from exc
+            except Exception as exc:
+                if getattr(exc, "status_code", None) != 429:
+                    raise
+                delay = _cooldown(exc, 30 if attempt == 2 else 2 ** (attempt+1))
+                if attempt == 2 or delay > 15:
+                    raise LLMError("Quota or rate limit (429)") from exc
+                await asyncio.sleep(delay)
         return response.choices[0].message.content or ""
-    except LLMNotConfiguredError:
+    except LLMError:
         raise
     except Exception as exc:
-        detail = getattr(exc, "body", None)
-        logger.error("LLM call failed: %s; provider detail: %s", exc, str(detail)[:1000])
-        raise LLMError(f"LLM call failed: {exc}") from exc
+        status = getattr(exc, "status_code", None)
+        logger.error("LLM call failed: %s HTTP %s", type(exc).__name__, status)
+        raise LLMError(f"LLM call failed: {type(exc).__name__} HTTP {status}") from exc
     finally:
         await client.close()
 

@@ -21,7 +21,12 @@ htmlcov/
 storage/
 
 # Vault
-vault/
+/vault/
+/vault_old_*/
+*.db-wal
+*.db-shm
+/archive/
+*.bak*
 
 # Logs
 *.log

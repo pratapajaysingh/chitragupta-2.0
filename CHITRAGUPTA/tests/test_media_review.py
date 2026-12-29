@@ -6,7 +6,7 @@ from app.vault.writer import VaultWriter, ClaimInput
 from app.vault.notes import parse_note
 
 
-def test_witness_audio_and_fir_video_investigation_and_review(test_env, monkeypatch):
+def test_witness_audio_and_fir_video_investigation_and_review(test_db, monkeypatch):
     case, run = "CASE-808", "run-8"
     writer = VaultWriter.get_writer()
     for i in range(1,5):

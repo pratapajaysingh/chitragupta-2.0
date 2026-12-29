@@ -590,6 +590,7 @@
                                     <time class="mono text-emerald-400 font-bold">${mode === 'utc' ? String(e[0]).replace(' (timezone unknown)', '') : e[1]}</time>
                                     <div class="text-sm font-semibold text-white mt-0.5">${String(e[2]).replaceAll('&','&amp;').replaceAll('<','&lt;')}</div>
                                     <div class="text-xs text-slate-400">Source: <span class="text-blue-400">${e[3]}</span></div>
+                                    ${data.event_sources?.[i] ? '<details><summary>Source quote</summary>'+['claim_id','source_ref','text','entities'].map(k=>data.event_sources[i][k]).filter(Boolean).join(' - ').replaceAll('&','&amp;').replaceAll('<','&lt;')+'</details>' : ''}
                                 </div>
                             `).join('');
                             if (data.untimed_context?.length) {
@@ -658,7 +659,7 @@
                                 </span>
                             </div>
                             <p class="text-xs text-slate-300 mb-2">${safe(f.description)}</p>
-                            ${(f.quotes || []).map(q => `<blockquote class="text-xs mb-2 whitespace-pre-wrap break-words">${safe([q.claim_id,q.source_file_id,q.source_ref,q.when].filter(Boolean).join(' · '))}<br>${safe(q.text || 'Source unavailable')}</blockquote>`).join('')}
+                            ${(f.quotes || []).map(q => `<blockquote class="text-xs mb-2 whitespace-pre-wrap break-words">${safe([q.claim_id,q.source_file_id,q.source_ref,q.when,q.entities].filter(Boolean).join(' · '))}<br>${safe(q.text || 'Source unavailable')}</blockquote>`).join('')}
                             <details class="text-xs border-t border-[#2a2a2a] pt-2 mt-2" open>
                                 <summary class="text-blue-400 font-bold cursor-pointer">Skeptic Agent Reasoning</summary>
                                 <div class="bg-emerald-950/40 border-l-2 border-emerald-400 p-2.5 rounded-none my-2 text-emerald-200">
@@ -806,7 +807,7 @@
                                               stroke="${isConflict ? '#ff4d5e' : e.evidence_level === 'uncertain' ? '#fbbf24' : weak ? '#48668c' : '#4adeba'}"
                                               stroke-width="${isConflict ? 3 : weak ? 1 : 2}"
                                               stroke-opacity="${weak ? 0.55 : 1}"
-                                              ${isConflict || e.evidence_level === 'uncertain' ? 'stroke-dasharray="6 4"' : ''}><title>${String([e.relation, e.evidence_level, ...(e.claims || [])].join(' · ')).replaceAll('&','&amp;').replaceAll('<','&lt;')}</title></line>
+                                              ${isConflict || e.evidence_level === 'uncertain' ? 'stroke-dasharray="6 4"' : ''}><title>${String([e.directed ? e.source+' -> '+e.target : '', e.relation, e.evidence_level, ...(e.quotes || []).map(q=>[q.claim_id,q.source_file_id,q.source_ref,q.when,q.text].filter(Boolean).join(' - ')), ...(e.claims || [])].join(' · ')).replaceAll('&','&amp;').replaceAll('<','&lt;')}</title></line>
                                     `;
                                 }).join('');
                             }

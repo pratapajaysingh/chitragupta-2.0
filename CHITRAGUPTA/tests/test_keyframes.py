@@ -23,6 +23,7 @@ def test_scene_cut_timestamps_and_vision_request(tmp_path, monkeypatch):
         brightness.append(cv2.imdecode(jpeg, cv2.IMREAD_GRAYSCALE).mean())
         return {"text": "Observed scene", "timestamps": ["invented"]}
 
+    monkeypatch.setenv("VISION_MODEL", "qwen3-vl:4b")
     monkeypatch.setattr(extractor.llm_client, "chat_json", describe)
     rows = asyncio.run(extractor.extract_file("EV-0001", "avi", path.read_bytes()))
     assert [r.source_ref for r in rows] == ["frame 0 at 0 ms", "frame 3 at 600 ms"]

@@ -25,7 +25,7 @@ from ..agents.coordinator import (
     get_analysis_result,
 )
 from ..agents.network import run_network_analysis
-from ..agents.identity_review import save_decision
+from .identity_router import save_identity_decision
 from ..agents.report import run_report_generation
 
 router = APIRouter(tags=["agents"])
@@ -41,7 +41,7 @@ def review_identity(
     if not conn.execute("SELECT 1 FROM cases WHERE case_id = ?", (case_id,)).fetchone():
         raise HTTPException(status_code=404, detail="Case not found")
     try:
-        save_decision(case_id, payload["left"], payload["right"], payload["decision"], user["user_id"])
+        save_identity_decision(case_id, dict(entity_a=payload["left"], entity_b=payload["right"], decision=payload["decision"]), user, conn)
     except (KeyError, ValueError, TypeError) as exc:
         raise HTTPException(status_code=400, detail="Invalid identity decision") from exc
     return {"saved": True}
@@ -486,6 +486,9 @@ def get_timeline(
     events: list[list] = []
     seen_texts = set()
     context = {}
+    from ..agents.contradiction import _load_claims
+    resolved = {c["claim_id"]: c.get("entities", []) for c in _load_claims(case_id)}
+    event_details = {}
 
     def add_event(cid, part: dict, source: str) -> None:
         when, text = part.get("when"), (part.get("text") or "").strip()
@@ -495,6 +498,8 @@ def get_timeline(
             seen_texts.add(key)
             events.append([_display_time(when), when, event_label(part), source,
                            cid in conflict_claim_ids])
+            event_details[id(events[-1])] = {"claim_id": cid, "source_ref": part.get("source_ref"),
+                                             "text": text, "entities": resolved.get(cid, [])}
 
     # Determine which claims have conflicts from the latest run or vault flags
     conflict_claim_ids: set[str] = set()
@@ -517,8 +522,8 @@ def get_timeline(
                 parts = [item] if "event_status" in item else expand_events(item)
                 for part in parts:
                     add_event(item.get("claim_id"), part, item.get("source_file_id") or "evidence")
-        except Exception:
-            pass
+        except Exception as exc:
+            raise HTTPException(500, "Incomplete timeline: unreadable report") from exc
 
     # Source 2: vault claims with timestamps
     writer = VaultWriter.get_writer()
@@ -538,8 +543,8 @@ def get_timeline(
                             k: fm.get(k) for k in ("source_file_id", "source_ref", "text", "claim_id")}
                     for part in expand_events(fm):
                         add_event(fm.get("claim_id"), part, fm.get("source_file_id", "vault"))
-            except Exception:
-                pass
+            except Exception as exc:
+                raise HTTPException(500, "Incomplete timeline: unreadable claim") from exc
 
     # Source 3: audit log entries (only key milestones, skipping spam like verify checks if claims exist)
     audit_rows = conn.execute(
@@ -569,7 +574,7 @@ def get_timeline(
     # Evidence events first; system audit times are a different clock from case times.
     events.sort(key=lambda e: (e[3] in ("audit", "system"), e[1] or ""))
 
-    return {"case_id": case_id, "events": events, "untimed_context": list(context.values())}
+    return {"case_id": case_id, "events": events, "event_sources": [event_details.get(id(e)) for e in events], "untimed_context": list(context.values())}
 
 
 # ---------------------------------------------------------------------------
@@ -712,9 +717,10 @@ def list_flags(
     flags_dir = writer.root / case_id / "flags"
 
     flags = []
-    from ..agents.skeptic import _case_claims
+    from ..agents.contradiction import _load_claims as _case_claims
+    aliases = {}
     sources = {c.get("claim_id"): {field: c.get(field) for field in
-               ("claim_id", "text", "when", "source_file_id", "source_ref")} for c in _case_claims(case_id)}
+               ("claim_id", "text", "when", "source_file_id", "source_ref", "entities")} for c in _case_claims(case_id, aliases)}
     if flags_dir.exists():
         for md_file in sorted(flags_dir.glob("*.md")):
             if md_file.name.startswith("."):
@@ -730,13 +736,13 @@ def list_flags(
                         "claim_b": fm.get("claim_b"),
                         "description": fm.get("description", ""),
                         "quotes": [sources.get(fm.get(field), {}) for field in ("claim_a", "claim_b")],
-                        "entities": fm.get("entities", []),
+                        "entities": list(dict.fromkeys(aliases.get(k,k) for k in fm.get("entities") or [])),
                         "skeptic_verdict": fm.get("skeptic_verdict"),
                         "skeptic_reasoning": fm.get("skeptic_reasoning"),
                         "reviewer_decision": fm.get("reviewer_decision"),
                     })
-            except Exception:
-                pass
+            except Exception as exc:
+                raise HTTPException(500, "Incomplete review: unreadable flag") from exc
 
     survived = [f for f in flags if f.get("skeptic_verdict") == "survived"]
     explained = [f for f in flags if f.get("skeptic_verdict") == "explained_away"]

@@ -5,12 +5,12 @@ FastAPI + SQLite service for sealing, verifying and auditing case evidence, with
 ## Setup
 
 ```bash
-cd backend
+# Run from the directory containing app/main.py and requirements.txt
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-`backend/.env` already holds the local secrets. Fill the `LLM_*` lines when the Kaggle-hosted model is ready. The app runs without them.
+`.env` already holds the local secrets. Fill the `LLM_*` lines when the Kaggle-hosted model is ready. The app runs without them.
 
 ## Run
 

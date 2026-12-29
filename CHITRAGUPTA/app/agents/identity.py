@@ -413,6 +413,16 @@ def identity_limit(a, b, meta, claims):
     """An explicit non-identification limits what a match can establish."""
     if a not in meta or b not in meta:
         return None
+    ids = [_identifiers(str(meta[k]["label"])) for k in (a,b)]
+    if all(ids) and not ids[0].intersection(ids[1]):
+        return "Different explicit identifiers"
+    types = {meta[k].get("type") for k in (a,b)}
+    if "person" in types and len(types) > 1:
+        return "Person and non-person records cannot be merged"
+    return source_disclaimer(a,b,meta,claims)
+
+
+def source_disclaimer(a,b,meta,claims):
     for coded, plain in ((a, b), (b, a)):
         codes = _identifiers(meta[coded]["label"])
         label = meta[plain]["label"]
@@ -425,6 +435,41 @@ def identity_limit(a, b, meta, claims):
                     r"[^.;]{0,50}\b(?:identif\w*|confirm\w*|establish\w*|link\w*)\b", text, re.I):
                 return text
     return None
+
+
+def _statement_alias(short, full, meta, claims):
+    """Only accept a unique shorthand grounded by a preceding sighting in the same testimony."""
+    first, name = (meta[k]["label"].casefold() for k in (short,full))
+    if " " in first or len(first)<3 or not name.startswith(first+" "):
+        return False
+    if sum(m["type"]=="person" and m["label"].casefold().startswith(first+" ") for m in meta.values())!=1:
+        return False
+    seen = set()
+    matched = False
+    for c in claims:
+        ref = str(c.get("source_ref") or "")
+        src = c.get("source_file_id")
+        speaker = re.search(r", speaker ([^,]+)",ref)
+        text = str(c.get("text") or "").casefold()
+        page = re.match(r"page (\d+),",ref)
+        scope = (src,ref.split(",")[0],speaker[1] if speaker else "")
+        # A page break may split testimony. Require a repeated explicit attribution.
+        previous = (src, f"page {int(page[1])-1}", speaker[1]) if page and speaker else None
+        continuation = (previous in seen and speaker and
+                        text.startswith(speaker[1].casefold()+" states:") and
+                        re.search(r"\b(?:saw|observed|watched)\s+"+re.escape(first)+r"\b",text))
+        if short in (c.get("entities") or []) and not re.search(r"\b"+re.escape(name)+r"\b",text):
+            if not speaker or not src or (scope not in seen and not continuation) or not re.search(
+                    r"\b"+re.escape(first)+r"\b", text):
+                return False
+            if re.search(r"\b(?:another|other|different|second)\s+"+re.escape(first)+r"\b",text):
+                return False
+            if re.search(r"\b(?:saw|observed|watched)\s+"+re.escape(first)+r"\b",text):
+                matched = True
+        if full in (c.get("entities") or []) and re.search(
+                r"\b(?:saw|observed|watched)\s+"+re.escape(name)+r"\b",text):
+            seen.add(scope)
+    return matched
 
 
 def resolve_identities(meta: dict[str, dict], claims: list[dict], heuristic_aliases: dict[str, str],
@@ -460,6 +505,32 @@ def resolve_identities(meta: dict[str, dict], claims: list[dict], heuristic_alia
     blocked.extend(p.key for p in candidates if identity_limit(*p.key, meta, claims))
     blocked.extend((d["entity_a"], d["entity_b"]) for d in same
                    if identity_limit(d["entity_a"], d["entity_b"], meta, claims))
+    for pair in candidates:
+        a, b = pair.key
+        if pair.key in by_pair or meta[a].get("type") != meta[b].get("type"):
+            continue
+        if any(k in (row["entity_a"],row["entity_b"]) for row in decisions for k in (a,b)):
+            continue
+        short, full = sorted((a,b), key=lambda k:len(meta[k]["label"]))
+        if meta[a]["type"]=="person" and _statement_alias(short,full,meta,claims):
+            same.append(dict(entity_a=short,entity_b=full,canonical_entity=full))
+            continue
+        ids = _identifiers(meta[short]["label"])
+        if (meta[a]["type"]=="device" and len(ids)==1 and ids==_identifiers(meta[full]["label"])
+                and _IDENTIFIER.fullmatch(meta[short]["label"]) and any(
+                    re.search(r"\bchars \d+-\d+", str(c.get("source_ref"))) and {a,b}.issubset(c.get("entities") or [])
+                    and meta[full]["label"].casefold() in str(c.get("text","")).casefold()
+                    for c in claims)):
+            same.append(dict(entity_a=short,entity_b=full,canonical_entity=full))
+            continue
+        label = str(meta[a]["label"]).strip().casefold()
+        if not label or label != str(meta[b]["label"]).strip().casefold():
+            continue
+        if any(c.get("source_file_id") and c.get("source_ref") and
+               {a,b}.issubset(c.get("entities") or []) and
+               len(re.findall(r"(?<!\w)"+re.escape(label)+r"(?!\w)", str(c.get("text","")).casefold())) == 1
+               for c in claims):
+            same.append(dict(entity_a=a, entity_b=b, canonical_entity=a))
     accepted = []
     for d in same:
         x, y = find(d["entity_a"]), find(d["entity_b"])

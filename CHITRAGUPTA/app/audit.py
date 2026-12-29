@@ -14,6 +14,7 @@ def write_audit(
     file_id: str | None = None,
     case_id: str | None = None,
     detail: str | None = None,
+    strict: bool = False,
 ) -> None:
     """Insert an audit log entry; never raises on normal failure."""
     try:
@@ -25,6 +26,8 @@ def write_audit(
             (utc_now_iso(), user_id, action, file_id, case_id, result, detail),
         )
     except sqlite3.Error as e:
+        if strict:
+            raise
         print(f"Warning: audit write failed: {e}", file=sys.stderr)
 
 

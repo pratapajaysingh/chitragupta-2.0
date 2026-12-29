@@ -37,6 +37,8 @@ class VideoFrame(Contract):
 
 
 class MediaClaim(Contract):
+    model_config = ConfigDict(protected_namespaces=("model_validate", "model_dump"))
+
     case_id: CaseId
     claim_id: ClaimId
     source_file_id: FileId

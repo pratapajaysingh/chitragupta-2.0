@@ -161,10 +161,10 @@ async def _extract_pdf(content: bytes, file_id: str) -> list[RawExtraction]:
             ref = f"page {number}, chars {start}-{match.end()}"
             if in_statement:
                 ref += ", statement"
-            if speaker and re.search(r"\bI\b", sentence):
+            if speaker and in_statement:
                 ref += f", speaker {speaker}"
             pronoun = re.match(r"(He|She)\b", sentence)
-            if observed and pronoun:
+            if observed and pronoun and in_statement:
                 ref += f", subject {observed}"
             sighting = re.search(r"\bI saw ([A-Z][\w'-]+ [A-Z][\w'-]+)\b", sentence)
             if sighting:

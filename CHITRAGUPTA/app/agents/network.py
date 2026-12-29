@@ -32,20 +32,46 @@ def _entity_text(value: str) -> str:
 def _infer_relation(claim_text: str, left: str, right: str, entity_meta: dict) -> str:
     """Label a pair only when both mentions frame the same explicit action."""
     text = _entity_text(claim_text or "")
-    if re.search(r"\b(?:not|never|without|denied|scheduled?|schedules|planned|allegedly)\b", text):
+    text = re.split(r"\bbut\b",text)[0]
+    if re.search(r"\b(?:not|never|without|denied|scheduled?|schedules|planned|allegedly|may|might|could|cannot|possibly|no)\b", text):
         return "mentioned_together"
     labels = [_entity_text(entity_meta[key].get("label", key)) for key in (left, right)]
     if not all(label and re.search(r"\b" + re.escape(label) + r"\b", text) for label in labels):
         return "mentioned_together"
+    actor, target = map(re.escape, labels)
+    if entity_meta[left].get("type") == "device" and entity_meta[right].get("type") == "place" and re.search(
+            r"\b"+actor+r" (?:opening|opened|exiting|exited) (?:the )?"+target+r"\b",text):
+        return "access_logged"
+    for action, kind in ((r"(?:was |is )?assigned to (?:\w+ )?", "assigned_to"),
+                         (r"(?:was |is )?(?:visible |stored |kept )?(?:on|in|inside|at) (?:the )?", "located_at"),
+                         (r"(?:entered|exited|left|passed) (?:the )?", "movement"),
+                         (r"(?:saw|observed|watched) ", "observed")):
+        if kind == "movement" and entity_meta[right].get("type") != "place":
+            continue
+        if kind == "observed" and entity_meta[left].get("type") != "person":
+            continue
+        if re.search(r"\b"+actor+r"\s+"+action+target+r"\b", text):
+            return kind
+    if entity_meta[left].get("type") == "person" and re.search(
+            r"\b"+actor+r" (?:moved|walked|ran) (?:to|toward|towards) (?:the )?"+target+r" and pushed (?:the )?"+target+r"\b",text):
+        return "pushed"
+    if entity_meta[left].get("type") == "person" and re.search(
+            r"\b"+actor+r" was wearing [^.;]{1,70} and was carrying (?:a |an |the )?"+target+r"\b",text):
+        return "carried"
+    if re.search(r"\b"+actor+r" and (?:put|placed) it (?:in|inside) (?:the )?"+target+r"\b",text):
+        return "placed_in"
     verbs = {"pushed": "assaulted", "hit": "assaulted", "attacked": "assaulted",
              "took": "took", "stole": "took", "picked up": "took",
              "carried": "carried", "carrying": "carried"}
+    if entity_meta[left].get("type") != "person":
+        return "mentioned_together"
     for verb, relation in verbs.items():
         pattern = (r"\b" + re.escape(labels[0]) + r"\b.{0,35}\b" + re.escape(verb) +
                    r"\b.{0,35}\b" + re.escape(labels[1]) + r"\b")
         reverse = (r"\b" + re.escape(labels[1]) + r"\b.{0,35}\b" + re.escape(verb) +
                    r"\b.{0,35}\b" + re.escape(labels[0]) + r"\b")
-        if re.search(pattern, text) or re.search(reverse, text):
+        if re.search(pattern, text) and not re.search(reverse, text) and re.search(
+                r"\b"+re.escape(labels[0])+r"\s+(?:(?:was|is|had|then)\s+)?"+re.escape(verb)+r"\s+(?:(?:the|a|an)\s+)?"+re.escape(labels[1])+r"\b", text):
             return relation
     return "mentioned_together"
 
@@ -70,7 +96,8 @@ def _load_vault_data(case_id: str) -> tuple[list[dict], list[dict]]:
                 if fm.get("type") == "claim" and fm.get("status") != "stale":
                     claims.append(fm)
             except Exception:
-                pass
+                logger.exception("Unreadable case note %s", md_file.name)
+                raise
 
     # Load entities
     entities_dir = case_path / "entities"
@@ -87,14 +114,61 @@ def _load_vault_data(case_id: str) -> tuple[list[dict], list[dict]]:
                     if fm.get("type") == "entity":
                         entities.append(fm)
                 except Exception:
-                    pass
+                    logger.exception("Unreadable entity %s", md_file.name)
+                    raise
 
     _restore_mentions(claims, entities)
     return claims, entities
 
 
+def _document_roles(claims, entities):
+    """Link an explicitly numbered participant to a unique role in that document."""
+    people = {e["name"].casefold(): e["key"] for e in entities
+              if e.get("entity_type") == "person" and e.get("name")}
+    by_file = defaultdict(list)
+    for c in claims:
+        c.pop("_local_roles", None)
+        if c.get("source_file_id"):
+            by_file[c["source_file_id"]].append(c)
+    for rows in by_file.values():
+        roles = defaultdict(set)
+        for c in rows:
+            text = str(c.get("text",""))
+            for name, key in people.items():
+                if not re.fullmatch(r"(?:person|subject|individual|witness|suspect|officer|employee) [a-z0-9]+",name):
+                    continue
+                match = re.search(r"\b"+re.escape(name)+r"\s*:\s*(?:an? |the )?([\w-]+)(?:\s+(?:inside|outside|at|from|in|on)\b|[.,;]|$)", text,re.I)
+                if match and match[1].lower() not in {"person","individual","unknown","unidentified"}:
+                    roles[match[1].lower()].add(key)
+                desc = re.search(r"\b"+re.escape(name)+r"\s*:\s*[^.;:]{0,45}?\bwearing (?:an? |the )?([\w-]+ [\w-]+)",text,re.I)
+                if desc:
+                    roles["wearing "+desc[1].lower()].add(key)
+        active = None
+        for c in rows:
+            text = str(c.get("text","")).lower()
+            text = re.sub(r"\bwearing (?:an?|the) ", "wearing ", text)
+            if re.search(r"\b(?:another|second|other|different|unknown|unidentified) (?:person|individual)\b",text) or "states:" in text:
+                active = None
+            refs = {}
+            for phrase, keys in roles.items():
+                if len(keys)!=1 or not re.search(r"\b"+re.escape(phrase)+r"\b",text):
+                    continue
+                key = next(iter(keys))
+                if phrase.startswith("wearing "):
+                    if re.search(r"\bthe (?:person|individual) (?:was |is )?"+re.escape(phrase)+r"\b",text):
+                        active = key
+                else:
+                    refs[phrase] = key
+            if active and re.search(r"\bthe (?:person|individual)\b",text):
+                refs["the person" if "the person" in text else "the individual"] = active
+            if refs:
+                c["_local_roles"] = refs
+                c["entities"] = list(dict.fromkeys([*(c.get("entities") or []),*refs.values()]))
+
+
 def _restore_mentions(claims, entities):
     """Restore omitted mentions only when the case has a unique matching name."""
+    _document_roles(claims, entities)
     names = defaultdict(set)
     # Recover explicitly marked inventory identifiers and unconfirmed descriptions.
     known = {str(e.get("name", "")).casefold(): e["key"] for e in entities if e.get("key")}
@@ -102,6 +176,15 @@ def _restore_mentions(claims, entities):
         text = str(claim.get("text") or "")
         mentions = re.findall(r"\b(?:marked|labelled|labeled|numbered)\s+([A-Z]{1,6}-?\d+\w*)\b", text, re.I)
         mentions += re.findall(r"\b(?:identifies|identify|identified)\s+the\s+([\w-]+(?:\s+[\w-]+){0,3}?)\s+(?:seen|as)\b", text, re.I)
+        for match in re.finditer(r"\b(badge|card|token)\s+([A-Z]{1,6}-?\d+\w*)\b",text,re.I):
+            name = match[0].casefold()
+            key = known.get(name)
+            if not key:
+                key = naming.entity_key("device",match[0])
+                known[name] = key
+                entities.append(dict(key=key,name=match[0],entity_type="device",claims=[],evidence=[]))
+            if key not in (claim.get("entities") or []):
+                claim["entities"] = [*(claim.get("entities") or []), key]
         for label in mentions:
             key = known.get(label.casefold())
             if not key:
@@ -153,6 +236,13 @@ def _restore_mentions(claims, entities):
                                  "entity_type": "event", "claims": [claim["claim_id"]],
                                  "evidence": [claim.get("source_file_id")]})
         for name, matches in names.items():
+            # A short literal can have both an exact node and several possible full names.
+            # Restore only the literal ID, then let scoped identity resolution handle it.
+            if len(matches)>1 and re.search(r"\b"+re.escape(name)+r"\b",text):
+                exact = known.get(name.casefold())
+                if exact in matches and exact.startswith("PERSON-") and not re.search(
+                        r"\b"+re.escape(name)+r"\s+[A-Z][a-z]+\b",text):
+                    matches = {exact}
             if name.casefold() in {"gate", "entrance", "desk"}:
                 continue
             if len(matches) == 1 and re.search(r"\b" + re.escape(name) + r"\b", text, re.I):
@@ -234,7 +324,7 @@ def _load_identity_decisions(case_id: str) -> list[dict]:
             conn.close()
     except Exception as exc:
         logger.warning("Could not load identity decisions for %s: %s", case_id, exc)
-        return []
+        raise
 
 
 def _build_graph(claims: list[dict], entities: list[dict],
@@ -274,9 +364,9 @@ def _build_graph(claims: list[dict], entities: list[dict],
                 (" (skipped for now)." if info["status"] == "skipped" else "."))
 
     # Build co-occurrence edges from claims
-    edge_weights: dict[tuple[str, str], int] = defaultdict(int)
-    edge_claims: dict[tuple[str, str], list[str]] = defaultdict(list)
-    edge_relations: dict[tuple[str, str], dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    edge_weights: dict[tuple[str, str, str], int] = defaultdict(int)
+    edge_claims: dict[tuple[str, str, str], list[str]] = defaultdict(list)
+    edge_relations: dict[tuple[str, str, str], dict[str, int]] = defaultdict(lambda: defaultdict(int))
 
     for claim in claims:
         claim_entities = []
@@ -306,15 +396,35 @@ def _build_graph(claims: list[dict], entities: list[dict],
             entity_meta.setdefault(ent_key, {"id": ent_key, "label": ent_key, "type": "unknown"})
             claim_sets.setdefault(ent_key, set()).add(claim_id)
 
+        wording = claim.get("text", "")
+        source = str(claim.get("source_ref") or "")
+        speaker = re.search(r", speaker ([^,]+)",source)
+        subject = re.search(r", subject ([^,]+)",source)
+        if speaker and ", statement" in source:
+            wording = re.sub(r"\bI\b",lambda _:speaker[1],wording)
+        if subject:
+            wording = re.sub(r"^(He|She)\b",lambda _:subject[1],wording)
+        roles = claim.get("_local_roles", {})
+        if roles:
+            def role_label(match):
+                actor = roles[match[0].lower()]
+                return entity_meta.get(dynamic_aliases.get(actor,actor),{}).get("label",match[0])
+            wording = re.sub(r"\b(?:"+"|".join(map(re.escape,roles))+r")\b",role_label,wording,flags=re.I)
         # Add edges for all pairs
         for i, e1 in enumerate(claim_entities):
             for e2 in claim_entities[i + 1:]:
                 if e1 == e2:
                     continue
-                key = (min(e1, e2), max(e1, e2))
+                relation = _infer_relation(wording, e1, e2, entity_meta)
+                left, right = e1, e2
+                if relation == "mentioned_together":
+                    relation = _infer_relation(wording, e2, e1, entity_meta)
+                    left, right = e2, e1
+                if relation == "mentioned_together":
+                    left, right = sorted((e1, e2))
+                key = (left, right, relation)
                 edge_weights[key] += 1
-                relation = _infer_relation(claim.get("text", ""), e1, e2, entity_meta)
-                if "EVENT-" + claim_id in key:
+                if "EVENT-" + claim_id in key[:2]:
                     relation = "mentioned_in_schedule"
                 edge_relations[key][relation] += 1
                 if claim_id:
@@ -348,10 +458,10 @@ def _build_graph(claims: list[dict], entities: list[dict],
     # Possible but unproven matches are shown, never merged.
     distinct = {frozenset(dynamic_aliases.get(k, k) for k in (d["entity_a"], d["entity_b"]))
                 for d in decisions or [] if d["decision"] == "different"}
-    from .identity import identity_limit
+    from .identity import source_disclaimer
     for edge in edges:
         left, right = edge["source"], edge["target"]
-        if identity_limit(left, right, entity_meta, claims):
+        if edge["relation"] == "mentioned_together" and source_disclaimer(left, right, entity_meta, claims):
             edge.update(relation="identity_unconfirmed", evidence_level="uncertain")
     for generic, specific, certain in object_links(entity_meta, claims):
         if certain or frozenset((generic, specific)) in distinct:
@@ -368,6 +478,10 @@ def _build_graph(claims: list[dict], entities: list[dict],
     entity_meta = {k: v for k, v in entity_meta.items() if k in supported}
     edges = [e for e in edges if e["source"] in entity_meta and e["target"] in entity_meta
              and e["source"] != e["target"] and e["claims"]]
+    sources = {c.get("claim_id"): {k: c.get(k) for k in ("text","when","source_file_id","source_ref","claim_id")} for c in claims}
+    for edge in edges:
+        edge["quotes"] = [sources[k] for k in dict.fromkeys(edge["claims"]) if k in sources]
+        edge["directed"] = edge["relation"] in {"access_logged","pushed","placed_in","assaulted","took","carried","assigned_to","located_at","movement","observed"}
     node_ids = {node["id"] for node in entity_meta.values()}
     if len(node_ids) != len(entity_meta) or node_ids.intersection(dynamic_aliases):
         raise ValueError("Duplicate or unresolved canonical graph identity")

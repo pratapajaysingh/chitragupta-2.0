@@ -44,6 +44,10 @@ def event_label(event: dict) -> str:
     clocks = list(_CLOCK.finditer(text))
     if len(clocks) == 2 and event.get("part"):
         first = event["part"].startswith("1 ")
+        if (re.search(r"\b(?:between|from)\s+(?:approximately\s+|about\s+)?$", text[:clocks[0].start()], re.I)
+                and re.fullmatch(r"\s*(?:and|to|[-])\s*", text[clocks[0].end():clocks[1].start()], re.I)):
+            boundary = "start" if first else "end"
+            return f"Reported time window {boundary} ({event['when']}) - " + text[clocks[1].end():].lstrip(", ")
         badge = re.search(r"\b(?:badge|card|pass|token)\s+[\w-]+", text, re.I)
         if badge and re.search(r"\bexit\b", text, re.I):
             return (text[badge.start():clocks[0].end()] if first else

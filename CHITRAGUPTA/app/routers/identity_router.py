@@ -11,7 +11,7 @@ from ..agents.identity import build_questions
 from ..agents.network import identity_inputs
 from ..audit import write_audit
 from ..auth import get_current_user, require_roles
-from ..db import get_db
+from ..db import get_db, transaction
 
 router = APIRouter(tags=["identity"])
 
@@ -96,7 +96,8 @@ def save_identity_decision(
                 raise HTTPException(status_code=409, detail="Conflicting identity decisions. Check prior merges.")
     row = conn.execute("SELECT username FROM users WHERE user_id = ?", (user["user_id"],)).fetchone()
     reviewer = row["username"] if row else user["user_id"]
-    record = store.save_decision(conn, case_id, a, b, decision, canonical, reviewer)
-    write_audit(conn=conn, user_id=user["user_id"], action="identity_review", result=decision,
+    with transaction(conn):
+        record = store.save_decision(conn, case_id, a, b, decision, canonical, reviewer)
+        write_audit(strict=True, conn=conn, user_id=user["user_id"], action="identity_review", result=decision,
                 case_id=case_id, detail=f"{a} <-> {b}; canonical={canonical}")
     return record

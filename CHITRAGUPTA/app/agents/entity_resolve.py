@@ -73,12 +73,14 @@ def resolve_aliases(meta: dict[str, dict], claims: list[dict]) -> tuple[dict[str
     dropped = set()
     for key, m in meta.items():
         label = _words(m["label"])
+        if label in {"pdf", "document", "file", "page", "case", "object", "item"}:
+            dropped.add(key)
         if label.endswith((" driver", " passenger", " owner")) and re.search(
                 re.escape(label) + r"\s+(?:is|was|remains)\s+(?:not named|unknown|unidentified)", text):
             dropped.add(key)
         if re.fullmatch(r"(?:(?:a|an|the|unknown) )?(?:person|man|woman)(?: (?:wearing|in) .+)?", label):
             dropped.add(key)
-        if label in {"him", "her", "he", "she", "they", "them", "it", "his", "hers",
+        if label in {"i", "me", "my", "us", "we", "you", "itself", "himself", "herself", "their", "him", "her", "he", "she", "they", "them", "it", "his", "hers",
                      "someone", "somebody", "there", "this", "that", "they themselves"} or re.fullmatch(
                 r"(?:across|along|down|up|opposite|beside|near) (?:the )?(?:road|street|way|hall|corridor)", label):
             dropped.add(key)
