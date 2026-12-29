@@ -144,6 +144,12 @@
                 console.warn("[Chitragupta Bridge] Failed to fetch active case:", e);
             }
 
+            // Make evidence upload available before loading dashboard panels. The
+            // identity panel can wait on a slow model provider, and must not block
+            // the file input from being wired to the upload endpoint.
+            hookFileUpload();
+            injectAnalyzeButton();
+
             // 2. Load all dashboard sections in parallel
             await Promise.allSettled([
                 loadAgents(),
@@ -156,12 +162,8 @@
                 loadReport()
             ]);
 
-            // 8. Hook Evidence File Upload
-            hookFileUpload();
+            // 8. Load evidence-specific findings after the case is known.
             window.loadMediaFindings(activeCaseId);
-
-            // 9. Inject Autonomous Pipeline Trigger Button
-            injectAnalyzeButton();
 
             // 10. Override Report Generation
             hookReportGeneration();
@@ -448,6 +450,9 @@
                         }
                     } catch (err) {
                         console.error("[Chitragupta Bridge] Evidence upload error:", err);
+                        if (typeof window.showToast === 'function') {
+                            window.showToast(`Upload failed for ${file.name}: could not reach the backend`, 'error');
+                        }
                     }
                 }
 
