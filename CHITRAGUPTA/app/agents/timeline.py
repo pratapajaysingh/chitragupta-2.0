@@ -40,7 +40,7 @@ def expand_events(claim: dict) -> list[dict]:
 
 
 def approximate(event: dict) -> bool:
-    return bool(re.search(r"\b(?:about|approximately|around|roughly|circa|approx\.?)\s+" +
+    return bool(re.search(r"\b(?:about|approximately|around|roughly|circa|lagbhag|kareeb|करीब|लगभग|approx\.?)\s+" +
                           re.escape(str(event.get("when"))) + r"\b", event["text"], re.I))
 
 

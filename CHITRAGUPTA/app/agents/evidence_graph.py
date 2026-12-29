@@ -8,7 +8,7 @@ from .findings import effective_verdict
 UNKNOWN_SIGHTING = r"(?:saw|observed|watched) (?:an? |the )?(?:unknown |unidentified )?(?:person|individual)\b"
 PLACE = re.compile(
     r"\b(?:at|near|inside|outside|into|entered|opening|opened|passed?|pass|leave|left|from|to|in) "
-    r"(?:the )?((?:[\w-]+ ){0,2}(?:room|entrance|desk|bay|lobby|gate|terminal|warehouse|station|archive|exit|office|hall))\b(?! (?:door|panel|reader|controller)\b)", re.I)
+    r"(?:the )?((?:[\w-]+ ){0,2}(?:room|entrance|desk|bay|lobby|gate|terminal|warehouse|station|archive|exit|office|hall))\b(?![ -](?:room|entrance|desk|bay|lobby|gate|terminal|warehouse|station|archive|exit|office|hall|door|panel|reader|controller)\b)", re.I)
 ITEM = re.compile(r"\b(?:a|an|the) ((?:[\w-]+ ){0,2}(?:jacket|coat|shirt|car|van|truck|sedan|motorcycle|crate|pouch|box|suitcase))\b", re.I)
 CODE = re.compile(r"\b(?:crate|carton|container|package|case|pouch|box|bag) ([A-Z]{1,8}-?\d+\w*)\b")
 KINDS = {

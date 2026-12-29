@@ -4,7 +4,9 @@ import re
 LIMIT = re.compile(
     r"\b(?:cannot|can['’]t|(?:could|did|does|was|is|were|would) not|unable to) "
     r"(?:be )?(?:identif\w*|confirm\w*|determin\w*|establish\w*|verif\w*|recogniz\w*|recall\w*)"
-    r"|\b(?:unknown|unconfirmed|unidentified|unclear|uncertain|inconclusive)\b", re.I)
+    r"|\b(?:unknown|unconfirmed|unidentified|unclear|uncertain|inconclusive)\b"
+    r"|(?:पुष्टि नहीं|पहचान नहीं|स्पष्ट नहीं|अज्ञात|अनिश्चित|पहचान न सका|पहचान न सकी)"
+    r"|\b(?:confirm|identify|pehchan|pehchaan|pata|clear) (?:nahi|nahin|nhi)\b", re.I)
 
 
 def effective_verdict(flag):
@@ -28,7 +30,8 @@ def findings(report):
     for section, status in (("contradictions_survived", "Disputed"), ("contradictions_pending", "Pending")):
         for flag in report.get(section, []):
             pair = [by_id.get(flag.get(k)) for k in ("claim_a", "claim_b")]
-            observations.append(f"{status} [{flag['flag_id']}] {flag['description']}")
+            sources = " / ".join(f"[{citation(c)}]" for c in pair if c)
+            observations.append(f"{status} [{flag['flag_id']}] {flag['description']} {sources}".strip())
             if not all(pair):
                 continue
             times = sorted({str(c['when']) for c in pair if c.get('when')})
@@ -56,4 +59,10 @@ def findings(report):
                 tasks.append(f"[{citation(c)}] {action}")
         if re.search(r"\b(?:missing|disappeared|unaccounted for|logged|recovered|seized)\b", text, re.I):
             observations.append(cited_text(c))
+    if not observations:
+        for c in claims:
+            if c.get("when") and not LIMIT.search(c["text"]):
+                observations.append(cited_text(c))
+                if len(observations) == 3:
+                    break
     return {"observations": observations, "limitations": limits, "verification_tasks": tasks}

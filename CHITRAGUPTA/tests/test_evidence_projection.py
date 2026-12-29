@@ -58,3 +58,31 @@ def test_reviewed_alias_preserves_object_limit():
     assert len(nodes) == 2
     assert len(edges) == 1 and edges[0]["relation"] == "identity_unconfirmed"
     assert set(edges[0]["claims"]) == {"X", "Y"}
+
+def test_action_scope_and_direction():
+    meta = {"p": {"type": "person", "label": "Río"},
+            "o": {"type": "device", "label": "satchel"},
+            "l": {"type": "place", "label": "dock"}}
+    def relation(text, target="o"):
+        return network._infer_relation(text, "p", target, meta)
+    assert relation("The satchel was carried by Río.") == "carried"
+    assert relation("Río handed the satchel to Jo.") == "transferred"
+    assert relation("Río left the dock carrying no satchel.", "l") == "movement"
+    assert relation("Río left the dock carrying no satchel.") == "mentioned_together"
+    assert relation("No entry was logged, but Río held a satchel.") == "carried"
+    assert relation("Río never held a satchel.") == "mentioned_together"
+    assert relation("Río noticed the satchel.") == "observed"
+    assert relation("Río left. Jo carried a satchel.") == "mentioned_together"
+    assert relation("Río might have carried the satchel.") == "mentioned_together"
+
+def test_longest_location_excludes_prefix_but_keeps_separate_mention():
+    entities = [dict(key="PLACE-west", name="West", entity_type="place"),
+                dict(key="PLACE-west-hall", name="West Hall", entity_type="place")]
+    rows = [dict(claim_id="A", text="She entered West Hall.", entities=[]),
+            dict(claim_id="B", text="She left West Hall and arrived at West.", entities=[]),
+            dict(claim_id="C", text="A badge opened the archive-room door.", entities=[])]
+    network._restore_mentions(rows, entities)
+    assert "PLACE-west" not in rows[0]["entities"]
+    assert "PLACE-west-hall" in rows[0]["entities"]
+    assert "PLACE-west" in rows[1]["entities"]
+    assert "PLACE-archive" not in rows[2]["entities"]

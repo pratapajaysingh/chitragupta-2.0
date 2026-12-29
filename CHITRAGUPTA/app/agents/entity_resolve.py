@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 
 _IDENTIFIER = re.compile(r"\b[A-Z]{1,5}-?\d+[A-Z0-9]*\b", re.I)
 # Words that cannot end a name: the phrase was cut before its noun.
@@ -21,7 +22,10 @@ def source_phrase(value: str, source: str) -> str:
 
 
 def _words(label: str) -> str:
-    return " ".join(re.sub(r"[^\w]+", " ", label.lower()).split())
+    # Python's regex word class excludes vowels and other combining marks.
+    chars = unicodedata.normalize("NFC", label).casefold()
+    return " ".join("".join(c if c.isalnum() or unicodedata.category(c).startswith("M")
+                            else " " for c in chars).split())
 
 
 def object_links(meta: dict[str, dict], claims: list[dict]) -> list[tuple[str, str, bool]]:

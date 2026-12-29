@@ -32,11 +32,15 @@ def published_state(case_id):
     with closing(get_connection()) as conn:
         row = conn.execute("""
             SELECT run_id, result_json FROM analysis_runs
-            WHERE case_id=? AND result_json IS NOT NULL
+            WHERE case_id=? AND status IN ('completed', 'partial') AND result_json IS NOT NULL
             ORDER BY started_at DESC, rowid DESC LIMIT 1
         """, (case_id,)).fetchone()
-    if not row:
-        return {}
+        if not row:
+            # Only vault-only cases may fall back to scanning every note. A failed
+            # or running first analysis has no published evidence projection yet.
+            if conn.execute("SELECT 1 FROM analysis_runs WHERE case_id=? LIMIT 1", (case_id,)).fetchone():
+                return {"claim_ids": [], "flag_ids": [], "entity_ids": []}
+            return {}
     report = json.loads(row["result_json"])
     state = report.get("global_case_state") or {}
     if report.get("case_id") != case_id or state.get("case_id", case_id) != case_id \

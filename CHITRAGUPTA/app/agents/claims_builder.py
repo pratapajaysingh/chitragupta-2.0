@@ -119,6 +119,7 @@ async def _classify_extraction(
 def _source_entities(values, text):
     """Recover literal source spelling; reject additions, including invented identifiers."""
     result = []
+    seen = set()
     for item in values:
         if not isinstance(item,dict) or not isinstance(item.get("value"),str):
             return None
@@ -127,11 +128,14 @@ def _source_entities(values, text):
         kind = {"location":"place","object":"device","vehicle":"device","item":"device"}.get(kind,kind)
         if not label or kind not in ENTITY_TYPES:
             return None
-        terms = re.split(r"[\s-]+",label)
-        hit = re.search(r"(?<!\w)"+r"[\s-]+".join(map(re.escape,terms))+r"(?!\w)",text,re.I)
+        terms = re.split(r"[\s\u2010-\u2015-]+",label)
+        hit = re.search(r"(?<![\w\u0900-\u0963])"+r"[\s\u2010-\u2015-]+".join(map(re.escape,terms))+r"(?![\w\u0900-\u0963])",text,re.I)
         if not hit:
             return None
-        result.append({"type":kind,"value":hit[0]})
+        key = kind, hit[0].casefold()
+        if key not in seen:
+            result.append({"type":kind,"value":hit[0]})
+            seen.add(key)
     return result
 
 
@@ -145,7 +149,7 @@ async def _pdf_batches(rows):
     total = len(keys)
     if journal:
         for key in keys:
-            saved = journal.read(journal.key("pdf", key))
+            saved = journal.read(journal.key("pdf-multilingual-v2", key))
             if saved is not None:
                 cache[key] = saved
         keys = [key for key in keys if key not in cache]
@@ -163,7 +167,9 @@ async def _pdf_batches(rows):
                 "Return JSON {items:[{index:0,entities:[{type:person,value:exact name}],roles:[]}]} "
                 "with valid JSON quoting. One item per input. Types: person, place, device for objects "
                 "and vehicles, account for financial accounts, phone for numbers. Extract explicit "
-                "names, object labels, badges, locations, clothing and devices. Preserve descriptive "
+                "names, object labels, badges, locations, clothing and devices. "
+                "For mixed languages retain original scripts and exact source spelling. Exclude grammatical "
+                "particles and postpositions from entity spans. Never translate or transliterate a label. Preserve descriptive "
                 "object names. Exclude pronouns, articles, document headings, file formats and case IDs. "
                 "Do not guess identity. Roles use entity and role. Do not echo input text.")
             try:
@@ -182,10 +188,16 @@ async def _pdf_batches(rows):
                     stopped.set()
                 return
             items = data.get("items") if isinstance(data, dict) else None
-            if not isinstance(items,list) or len(items)!=len(group):
+            if not isinstance(items, list):
                 return
-            for i, item in enumerate(items):
-                if not isinstance(item,dict) or item.get("index")!=i:
+            # Accept reordered or partial replies, never choose between duplicate indexes.
+            indexed = {}
+            for item in items:
+                i = item.get("index") if isinstance(item, dict) else None
+                if type(i) is int and 0 <= i < len(group):
+                    indexed[i] = None if i in indexed else item
+            for i, item in indexed.items():
+                if item is None:
                     continue
                 values = item.get("entities")
                 text = group[i][2]
@@ -197,11 +209,26 @@ async def _pdf_batches(rows):
                 cache[group[i]] = dict(entities=values, roles=item.get("roles",[]), text=text,
                                       claim_type="document_text")
                 if journal:
-                    journal.write(journal.key("pdf", group[i]), cache[group[i]])
+                    journal.write(journal.key("pdf-multilingual-v2", group[i]), cache[group[i]])
             if journal:
                 journal.progress("PDF classification", len(cache), total)
     size = max(1, int(os.getenv("PDF_CLASSIFICATION_BATCH_SIZE", "4")))
-    await asyncio.gather(*(classify(keys[i:i+size]) for i in range(0,len(keys),size)))
+    # Bound both prompt length and row count. Reduce subsequent work after a timeout.
+    cursor = 0
+    async def worker():
+        nonlocal cursor
+        while cursor < len(keys) and not stopped.is_set():
+            start = cursor
+            limit = max(1, size // 2) if timed_out and cursor >= 2 * size else size
+            chars = 0
+            while cursor < min(len(keys), start + limit):
+                cost = len(keys[cursor][2])
+                if cursor > start and chars + cost > 3600:
+                    break
+                chars += cost
+                cursor += 1
+            await classify(keys[start:cursor])
+    await asyncio.gather(worker(), worker())
     # Retry only missed rows, still in batches. Never expand a timeout to N network calls.
     missing = [key for key in keys if key not in cache]
     if missing and not stopped.is_set() and llm_client.retry_enabled():
@@ -271,14 +298,18 @@ async def run_claims_builder(
                 event = json.loads(extracted_text)
                 source = dict(modality="audio", start_ms=event["start_ms"], end_ms=event["end_ms"])
                 claim = MediaClaim(**common, source=source, event_type=event["event_type"],
-                    text=f"Acoustic detector flagged {event['event_type']}", confidence=event["confidence"],
+                    text=(f"Automatic transcript ({event['language']}): {event['transcript']}"
+                          if event["event_type"] == "speech_transcript"
+                          else f"Acoustic detector flagged {event['event_type']}"), confidence=event["confidence"],
                     model_id=event["model_id"])
                 state["audio_claims"].append(claim.model_dump(mode="json"))
             elif match := re.fullmatch(r"frame (\d+) at (\d+) ms", source_ref):
                 index, ms = map(int, match.groups())
+                local_review = os.getenv("MEDIA_LOCAL_REVIEW") == "1"
                 claim = MediaClaim(**common, source=dict(modality="video", frame_index=index, start_ms=ms),
-                    event_type="visual_observation", text=extracted_text, confidence=None,
-                    model_id=os.getenv("VISION_MODEL", "qwen3.5:9b"))
+                    event_type="keyframe" if local_review else "visual_observation",
+                    text=extracted_text, confidence=None,
+                    model_id="opencv" if local_review else os.getenv("VISION_MODEL", "qwen3.5:9b"))
                 state["video_claims"].append(claim.model_dump(mode="json"))
             else:
                 continue

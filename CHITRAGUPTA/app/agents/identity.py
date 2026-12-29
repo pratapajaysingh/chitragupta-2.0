@@ -449,9 +449,10 @@ def source_disclaimer(a,b,meta,claims):
             continue
         for claim in claims:
             text = str(claim.get("text") or "")
-            if codes & _identifiers(text) and any(_words(name) in _words(text) for name in
+            if codes & _identifiers(text) and any(_words(name) and
+                    re.search(r"\b" + re.escape(_words(name)) + r"\b", _words(text)) for name in
                     [label, *meta[plain].get("aliases", [])]) and re.search(
-                    r"\b(?:no (?:document|record|witness|evidence)|cannot|could not|does not|did not)\b"
+                    r"\b(?:no (?:document|record|witness|evidence)|cannot|could not|does not|did not|unable to|couldn[’\x27]t|was not able to)\b"
                     r"[^.;]{0,50}\b(?:identif\w*|confirm\w*|establish\w*|link\w*)\b", text, re.I):
                 return text
     return None

@@ -268,9 +268,15 @@
             <!-- View 4: Network Graph -->
             <section class="view-content" id="v-gr">
                 <h1 class="text-2xl font-black mb-1">Evidence network</h1>
-                <p class="text-xs text-slate-400 mb-4">Select a node to inspect its claims and source references.</p>
+                <p class="text-xs text-slate-400 mb-4">Select a node for sources. Use Focus to isolate direct links and All entities to reset.</p>
                 <div class="flex flex-wrap items-center gap-4 text-xs mb-3">
+                    <label>Group <select id="graph-group" class="bg-slate-900 text-white p-2 max-w-48"><option value="">All groups</option></select></label>
                     <label>Focus <select id="graph-focus" class="bg-slate-900 text-white p-2"><option value="">All entities</option></select></label>
+                    <label><input type="checkbox" id="show-claims" checked> Disputed claims</label>
+                    <label id="graph-scale-label">2D zoom <select id="graph-scale" class="bg-slate-900 text-white p-2">
+                        <option value="1">Fit</option><option value="1.3">130%</option><option value="1.6">160%</option><option value="2">200%</option>
+                    </select></label>
+                    <span id="graph-summary" aria-live="polite"></span>
                     <label><input type="checkbox" id="show-cooccurrence"> Show co-occurrences</label>
                     <span class="text-blue-400">Blue · Explicit relation</span>
                     <span class="text-amber-400">Amber · Co-occurrence or uncertain link</span>
@@ -705,42 +711,86 @@
                     setGraphMode('2d');
                     return;
                 }
+                // Keep disconnected nodes inside the same field of view. Depth
+                // separates hubs from leaves while retaining the 2D neighborhood.
+                const layout = window._currentGraphNodes || [];
+                const xs = layout.map(n => n.x), ys = layout.map(n => n.y);
+                const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+                const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
                 const data = {
-                    nodes: nodes.map((n, i) => ({ id: i, name: n[0], type: n[3], val: n[4] })),
+                    nodes: nodes.map((n, i) => {
+                        const pos = layout[i];
+                        const point = {id:i, name:n[0], type:n[3], val:n[4]};
+                        if (Number.isFinite(pos?.x + pos?.y)) {
+                            point.fx = (pos.x - cx) * .54;
+                            point.fy = (cy - pos.y) * .48;
+                            point.fz = 16 * Math.min(5, pos.degree || 0) - 40 + 12 * Math.sin(i * 2.4);
+                        }
+                        return point;
+                    }),
                     links: edges.map(edge => ({...edge}))
                         .filter(link => !window.graphLinkVisible || window.graphLinkVisible(
                             link.source, link.target, link.conflict ? 'conflict' : link.level))
                 };
+                const lanes = new Map();
+                for (const link of data.links) {
+                    const key = [link.source, link.target].sort().join(':');
+                    const lane = lanes.get(key) || 0;
+                    const a = data.nodes[link.source], b = data.nodes[link.target];
+                    const dx = b.fx-a.fx, dy = b.fy-a.fy;
+                    const length = Math.hypot(dx,dy);
+                    const blocked = length > 120 && data.nodes.length <= 150 && data.nodes.some(p => {
+                        const t = ((p.fx-a.fx)*dx+(p.fy-a.fy)*dy)/(length*length);
+                        return t > 0 && t < 1 && Math.abs((p.fx-a.fx)*dy-(p.fy-a.fy)*dx) < 18*length;
+                    });
+                    link.curve = Math.min(.8, (blocked ? .28 : 0) + .18 * lane);
+                    lanes.set(key, lane + 1);
+                }
                 if (!graph3D) {
                     graph3D = ForceGraph3D()(el)
                         .backgroundColor('#0b0f14')
                         .nodeLabel(n => window.graphText(n.name))
-                        .onEngineStop(() => graph3D.zoomToFit(450, 65))
-                        .linkDirectionalArrowLength(l => l.directed ? 4 : 0)
+
+                        .linkDirectionalArrowLength(l => l.directed ? 5 : 0)
+                        .linkCurvature(l => l.curve)
                         .nodeColor(n => nodeColors[n.type] || '#94a3b8')
                         .nodeVal(n => (n.val || 10) / 4)
                         .nodeOpacity(0.92)
                         .nodeResolution(20)
                         .linkColor(l => l.conflict ? '#ff4d5e' : l.level === 'explicit_relation' ? '#3b8cff' : '#f2b84b')
-                        .linkWidth(l => l.conflict ? 2.5 : 1)
+                        .linkWidth(l => l.conflict ? 2.6 : 1.35)
                         .linkOpacity(0.7)
                         .linkLabel(link => window.graphText(link.label))
                         .linkDirectionalParticles(l => l.conflict ? 4 : 0)
                         .linkDirectionalParticleWidth(2)
                         .onNodeClick(n => {
                             pickNode(n.id);
-                            const d = 90, r = 1 + d / (Math.hypot(n.x, n.y, n.z) || 1);
-                            graph3D.cameraPosition({ x: n.x * r, y: n.y * r, z: n.z * r }, n, 900);
+                            const camera = graph3D.camera().position;
+                            const dx = camera.x-n.x, dy = camera.y-n.y, dz = camera.z-n.z;
+                            const r = 170 / (Math.hypot(dx,dy,dz) || 1);
+                            graph3D.cameraPosition({ x:n.x+dx*r, y:n.y+dy*r, z:n.z+dz*r }, n, 900);
                         });
                 }
                 const w = el.clientWidth || 600;
-                graph3D.width(w).height(520).graphData(data);
+                graph3D.cooldownTicks(2).width(w).height(520).graphData(data);
+                if (data.nodes.length) {
+                    const camera = graph3D.camera();
+                    const scale = Math.tan(camera.fov * Math.PI / 360);
+                    const distance = Math.max(180, ...data.nodes.map(n => (n.fz || 0) + Math.max(
+                        Math.abs(n.fx || 0) * 520 / Math.max(100, w-180),
+                        Math.abs(n.fy || 0) * 520 / 414) / scale));
+                    graph3D.cameraPosition({x:0, y:0, z:distance}, {x:0,y:0,z:0}, 350);
+                }
                 el.querySelectorAll('.graph-caption').forEach(label => label.remove());
                 const captions = data.nodes.map(node => {
                     const label = document.createElement('span');
                     label.className = 'graph-caption';
                     label.style.cssText = 'position:absolute;pointer-events:none;font-size:11px;background:#101820db;color:white;padding:2px 4px;transform:translate(-50%,8px);white-space:nowrap';
                     label.textContent = node.name;
+                    label.style.maxWidth = '170px';
+                    label.style.overflow = 'hidden';
+                    label.style.textOverflow = 'ellipsis';
+                    label.half = Math.min(85, node.name.length * 3.5 + 8);
                     el.append(label);
                     return label;
                 });
@@ -753,11 +803,16 @@
                     data.nodes.forEach((node, i) => {
                         const {x, y} = graph3D.graph2ScreenCoords(node.x, node.y, node.z);
                         const label = captions[i];
-                        label.hidden = !Number.isFinite(x + y) || occupied.some(p => Math.abs(x-p.x)<110 && Math.abs(y-p.y)<20);
+                        const half = label.half;
+                        const left = Math.max(half, Math.min(el.clientWidth-half, x));
+                        const top = [y+10, y-30].find(t => t >= 0 && t < 498 &&
+                            !occupied.some(p => Math.abs(left-p.x)<half+p.half+4 && Math.abs(t-p.y)<23));
+                        label.hidden = !Number.isFinite(x+y) || x<0 || x>el.clientWidth || y<0 || y>520 || top == null;
                         if (!label.hidden) {
-                            occupied.push({x,y});
-                            label.style.left = x + 'px';
-                            label.style.top = y + 'px';
+                            occupied.push({x:left,y:top,half});
+                            label.style.transform = 'translateX(-50%)';
+                            label.style.left = left + 'px';
+                            label.style.top = top + 'px';
                         }
                     });
                 }
@@ -782,7 +837,7 @@
         let graphNodeIds = [];
 
         function applyGraphJSON(g) {
-            if (!g || !Array.isArray(g.nodes) || !Array.isArray(g.edges) || !g.nodes.length) return false;
+            if (!g || !Array.isArray(g.nodes) || !Array.isArray(g.edges)) return false;
             const idx = {}, deg = {};
             g.edges.forEach(e => {
                 deg[e.source] = (deg[e.source] || 0) + 1;

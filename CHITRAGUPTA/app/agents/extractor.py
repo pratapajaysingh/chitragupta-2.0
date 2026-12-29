@@ -136,7 +136,7 @@ async def _extract_pdf(content: bytes, file_id: str) -> list[RawExtraction]:
         speaker = ""
         observed = ""
         in_statement = False
-        for match in re.finditer(r"\S[\s\S]*?(?:[.!?](?=\s|$)|(?=\n\s*\n)|\Z)", page_text):
+        for match in re.finditer(r"\S[\s\S]*?(?:[.!?।॥](?=\s|$)|(?=\n\s*\n)|\Z)", page_text):
             sentence = " ".join(match.group().split())
             starts_line = match.start() == 0 or page_text[match.start() - 1] == "\n"
             if re.fullmatch(r"Page\s+\d+\s+of\s+\d+", sentence, re.I):
@@ -158,7 +158,7 @@ async def _extract_pdf(content: bytes, file_id: str) -> list[RawExtraction]:
             offset = match.start()
             for line in match.group().splitlines(keepends=True)[:-1]:
                 line_starts = offset == 0 or page_text[offset - 1] == "\n"
-                if line_starts and 0 < len(line.strip()) < 60 and line.strip()[-1] not in ".!?:,":
+                if line_starts and 0 < len(line.strip()) < 60 and line.strip()[-1] not in ".!?।॥:,":
                     in_statement = False
                     speaker = ""
                 offset += len(line)
@@ -306,7 +306,27 @@ async def _extract_video(content: bytes, file_id: str, file_type: str) -> list[R
         # The acoustic detector can consume this derivative within the same temp scope.
         wav = await asyncio.to_thread(extract_audio_wav, vid_path)
         offsets = await asyncio.to_thread(stream_offsets, vid_path) if wav else {}
-        if wav:
+        local_review = os.getenv("MEDIA_LOCAL_REVIEW") == "1"
+        model_path = os.getenv("WHISPER_MODEL_PATH", "").strip()
+        if wav and model_path:
+            try:
+                from .speech import transcribe
+                segments = await asyncio.to_thread(transcribe, wav, model_path)
+                for segment in segments:
+                    start = offsets["audio"] + segment["start_ms"]
+                    end = offsets["audio"] + segment["end_ms"]
+                    event = dict(segment, start_ms=start, end_ms=end)
+                    extractions.append(RawExtraction(
+                        file_id=file_id, source_ref=f"audio {start}-{end} ms",
+                        text=json.dumps(event, ensure_ascii=False), timestamps=[f"{start} ms", f"{end} ms"]))
+            except Exception as exc:
+                logger.warning("Transcription unavailable for %s: %s", file_id, type(exc).__name__)
+                extractions.append(RawExtraction(file_id=file_id, source_ref="audio",
+                                                  text="[Speech transcription unavailable]"))
+        if wav and local_review and not model_path:
+            extractions.append(RawExtraction(file_id=file_id, source_ref="audio",
+                                              text="[Local speech model not configured]"))
+        if wav and not local_review:
             try:
                 events = await media_request(lambda: acoustic_events(wav), "PANNS_TIMEOUT_SECONDS", 600)
                 for event in events:
@@ -338,6 +358,12 @@ async def _extract_video(content: bytes, file_id: str, file_type: str) -> list[R
         for frame in frames:
             media_ms = offsets["video"] + frame.ms - frames[0].ms
             ts_str = f"{frame.index} at {media_ms} ms"
+            if local_review:
+                reason = "Opening frame" if frame.index == frames[0].index else "Visual change"
+                extractions.append(RawExtraction(file_id=file_id, source_ref=f"frame {ts_str}",
+                    text=f"{reason} selected for manual review. No visual interpretation.",
+                    timestamps=[f"{media_ms} ms"]))
+                continue
             b64 = base64.b64encode(frame.jpeg).decode()
             data_uri = f"data:image/jpeg;base64,{b64}"
 

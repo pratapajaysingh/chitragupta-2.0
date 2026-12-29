@@ -62,3 +62,53 @@ test('Disputed claims remain visible without co-occurrences', async () => {
     assert.match(svg.innerHTML, /A &lt; B/);
     assert.equal(window._currentGraphNodes.length, 3);
 });
+
+test('Filters compact dense views and restore the full network', async () => {
+    const claims = elements['show-claims'] = {checked:true};
+    const nodes = Array.from({length:20}, (_,i) => ({id:String(i),label:'Node '+i,type:i===19?'claim':'person'}));
+    const edges = nodes.slice(1).map((n,i)=>({source:String(i),target:n.id,relation:'observed',evidence_level:'explicit_relation'}));
+    global.fetch = async () => ({ok:true,json:async()=>({nodes,edges})});
+    focus.value = '';
+    await window.loadGraph();
+    assert.doesNotMatch(svg.innerHTML,/>observed<\/text>/);
+    claims.checked = false;
+    claims.onchange();
+    assert.equal(window._currentGraphNodes.length,19);
+    focus.value = '3';
+    focus.onchange();
+    assert.deepEqual(window._currentGraphNodes.map(n=>n.id),['2','3','4']);
+    assert.equal(window._currentGraphEdges.length,2);
+    focus.value = '';
+    claims.checked = true;
+    claims.onchange();
+    assert.equal(window._currentGraphNodes.length,20);
+});
+
+test('Visible groups and zoom follow the evidence filters without losing nodes', async () => {
+    const group = elements['graph-group'] = {value:'',replaceChildren(){},add(){}};
+    const scale = elements['graph-scale'] = {value:'1'};
+    const nodes = ['a','b','c','d'].map(id=>({id,label:id,type:'person'}));
+    const edges = [
+        {source:'a',target:'b',evidence_level:'explicit_relation'},
+        {source:'b',target:'c',evidence_level:'co_occurrence'}
+    ];
+    focus.value = '';
+    toggle.checked = false;
+    global.fetch = async () => ({ok:true,json:async()=>({nodes,edges})});
+    await window.loadGraph();
+    group.value = 'a';
+    group.onchange();
+    assert.deepEqual(window._currentGraphNodes.map(n=>n.id),['a','b']);
+    toggle.checked = true;
+    toggle.onchange();
+    assert.deepEqual(window._currentGraphNodes.map(n=>n.id),['a','b','c']);
+    scale.value = '1.6';
+    scale.onchange();
+    assert.equal(svg.style.width,'160%');
+    group.value = '@isolated';
+    group.onchange();
+    assert.deepEqual(window._currentGraphNodes.map(n=>n.id),['d']);
+    group.value = '';
+    group.onchange();
+    assert.equal(window._currentGraphNodes.length,4);
+});

@@ -257,22 +257,31 @@ def _departure_assertions(claim: dict, person_key: str) -> dict[str, set[str]]:
     """Extract explicit positive/negative departure times for one named person."""
     text = str(claim.get("text") or "").lower()
     name = person_key.removeprefix("PERSON-").replace("-", " ")
-    speaker = str(claim.get("source_ref") or "").lower().split(", speaker ")[-1]
-    if speaker == name:
+    ref = str(claim.get("source_ref") or "").lower()
+    speaker = re.search(r", speaker ([^,]+)", ref)
+    if speaker and speaker[1] == name:
         text = re.sub(r"\bi\b", lambda _: name, text)
-    if str(claim.get("source_ref") or "").lower().endswith(", subject " + name):
-        text = re.sub(r"^(he|she)\b", lambda _: name, text)
-    if not name or name not in text:
-        return {"yes": set(), "no": set()}
+    subject = re.search(r", subject ([^,]+)", ref)
+    if subject and subject[1] == name:
+        text = re.sub(r"^(he|she|they)\b", lambda _: name, text)
     result = {"yes": set(), "no": set()}
-    for sentence in re.split(r"[.;]", text):
-        if name not in sentence:
-            continue
-        for match in re.finditer(r"\b(?:leave|left|depart(?:ed)?|exit(?:ed)?)\b", sentence):
-            context = sentence[max(0, match.start() - 12):match.start()]
-            polarity = "no" if re.search(r"\b(?:did not|didn't|never|not)\s*$", context) else "yes"
-            for time in re.findall(r"\b\d{1,2}:\d{2}\b", sentence[match.start():match.end() + 90]):
-                result[polarity].add(time)
+    if not name:
+        return result
+    action = re.compile(r"\b" + re.escape(name) +
+        r"\s+(?:(?:crossed|passed|walked|ran|moved|went) (?:[\w-]+ ){0,6}and (?:then )?)?"
+        r"(?:(?:had|has|did)\s+)?(?P<neg>(?:not|didn't|didn’t|never)\s+)?"
+        r"(?:leave|left|depart(?:ed)?|exit(?:ed)?)\b")
+    for clause in re.split(r"[.;]|\b(?:but|whereas)\b", text):
+        for match in action.finditer(clause):
+            if re.search(r"\b(?:not|never|might|could|whether|if|denied|scheduled|planned|didn't|didn’t)\b", clause[:match.start()]):
+                continue
+            tail = re.split(r"\b(?:and|then|before|after|until|by)\b", clause[match.end():])[0]
+            clocks = _CLOCKS.findall(tail)
+            if not clocks and not tail.strip() and re.match(r"^\s*at\s+", clause):
+                clocks = _CLOCKS.findall(clause[:match.start()])
+            if len(clocks) == 1:
+                hour, minute = clocks[0]
+                result["no" if match["neg"] else "yes"].add(f"{int(hour):02d}:{minute}")
     return result
 
 
@@ -657,9 +666,15 @@ async def _compare_batches(pairs, state):
     restored = []
 
     def pair_key(pair):
-        return journal.key("comparison", [
-            [c.get(k) for k in ("source_file_id", "source_ref", "text", "when", "entities")]
-            for c in pair])
+        # Entity order and generated note IDs can change across resumptions.
+        # Retain source scope and canonical identities in the checkpoint.
+        def fingerprint(c):
+            local = str(c.get("claim_id") or "")
+            keys = sorted(k.removesuffix(local) if k in {
+                "EVENT-" + local, "UNIDENTIFIED-" + local, "OBSERVED-" + local} else k
+                for k in c.get("entities") or [])
+            return [c.get(k) for k in ("source_file_id", "source_ref", "text", "when")] + [keys]
+        return journal.key("comparison-v2", [fingerprint(c) for c in pair])
 
     pending = []
     for a, b in pairs:
@@ -673,7 +688,7 @@ async def _compare_batches(pairs, state):
             pending.append((a, b))
         else:
             if saved:
-                restored.append(dict(saved, claim_a=a["claim_id"], claim_b=b["claim_id"]))
+                restored.append(dict(saved, entities=_shared_entities(a, b), claim_a=a["claim_id"], claim_b=b["claim_id"]))
             verified += 1
     pairs = pending
     if journal:
@@ -687,6 +702,8 @@ async def _compare_batches(pairs, state):
             journal.progress("Comparison", verified, total)
 
     stopped = asyncio.Event()
+
+    slow = asyncio.Event()
 
     async def compare(group, retry=True):
         if stopped.is_set():
@@ -715,6 +732,8 @@ async def _compare_batches(pairs, state):
             if "429" in str(exc):
                 stopped.set()
             timed_out = isinstance(exc,(TimeoutError,llm_client.LLMTimeoutError))
+            if timed_out:
+                slow.set()
             logger.warning("Comparison %s: %s (%d pairs)", "attempt" if retry else "retry",
                            type(exc).__name__,len(group))
             result = {}
@@ -751,14 +770,23 @@ async def _compare_batches(pairs, state):
     batch_size = max(1, int(os.getenv("COMPARISON_BATCH_SIZE", "8")))
     for pair in pairs:
         cost = sum(len(c["text"]) for c in pair)
-        if current and (len(current)>=batch_size or size+cost>12000):
+        if current and (len(current)>=batch_size or size+cost>1800):
             groups.append(current)
             current, size = [], 0
         current.append(pair)
         size += cost
     if current:
         groups.append(current)
-    return restored + [flag for group in await asyncio.gather(*(compare(g) for g in groups)) for flag in group]
+    # Keep two workers busy without queuing every large request before feedback.
+    queue = iter(enumerate(groups))
+    results = [[] for _ in groups]
+    async def worker():
+        for index, group in queue:
+            step = max(1, len(group) // 2) if slow.is_set() else len(group)
+            for offset in range(0, len(group), step):
+                results[index].extend(await compare(group[offset:offset + step]))
+    await asyncio.gather(worker(), worker())
+    return restored + [flag for group in results for flag in group]
 
 
 async def run_contradiction_check(case_id: str, run_id: str, case_state=None) -> list[str]:

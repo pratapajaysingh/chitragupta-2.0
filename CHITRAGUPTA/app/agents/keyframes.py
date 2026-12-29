@@ -48,6 +48,15 @@ def select_keyframes(path):
                 if opening is None:
                     opening = item
                 else:
+                    # Keep a burst of adjacent motion from consuming the entire budget.
+                    adjacent = [entry for entry in strongest if abs(entry[2].ms - item.ms) < 300]
+                    if adjacent and max(entry[0] for entry in adjacent) >= score:
+                        index += 1
+                        continue
+                    for old in adjacent:
+                        strongest.remove(old)
+                    if adjacent:
+                        heapq.heapify(strongest)
                     heapq.heappush(strongest, (score, -index, item))
                     if len(strongest) > 9:
                         heapq.heappop(strongest)

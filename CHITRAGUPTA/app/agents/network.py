@@ -18,7 +18,7 @@ from pathlib import Path
 from ..vault.writer import VaultWriter
 from ..vault.notes import parse_note
 from ..vault import naming
-from .entity_resolve import object_links, resolve_aliases
+from .entity_resolve import object_links, resolve_aliases, _words
 from .identity import resolve_identities
 from .findings import effective_verdict
 from .evidence_graph import UNKNOWN_SIGHTING, recover_context, display_type, dispute_overlay
@@ -29,22 +29,34 @@ logger = logging.getLogger(__name__)
 def _entity_text(value: str) -> str:
     """Normalize an entity label for conservative fuzzy matching."""
     value = re.sub(r"^(person|phone|place|device|account)-", "", value.lower())
-    value = re.sub(r"[^a-z0-9]+", " ", value)
-    return re.sub(r"\s+", " ", value).strip()
+    return _words(value)
 
 
 def _infer_relation(claim_text: str, left: str, right: str, entity_meta: dict) -> str:
     """Label a pair only when both mentions frame the same explicit action."""
-    text = _entity_text(claim_text or "")
-    text = re.split(r"\bbut\b",text)[0]
-    if re.search(r"\b(?:not|never|without|denied|scheduled?|schedules|planned|allegedly|may|might|could|cannot|possibly|no)\b", text):
+    for clause in re.split(r"[;!?।॥\n]|\.(?:\s|$)|\b(?:but|whereas|however|lekin|magar)\b|(?<!\S)(?:लेकिन|मगर)(?!\S)", claim_text or "", flags=re.I):
+        text = _entity_text(clause)
+        if re.search(r"(?<!\S)(?:नहीं|नही|मत|बिना|शायद|संभव|सकता|सकती|होगी|होगा|होंगे|अगर|यदि|nahi|nahin|nhi|mat|shayad|bina|sakta|sakti|hoga|hogi|agar|yadi)(?!\S)", text):
+            continue
+        # Keep negative possession separate from a preceding affirmative movement.
+        text = re.split(r"\b(?:carrying no|without)\b", text)[0]
+        if re.search(r"\b(?:not|never|denied|unable to|didn t|hasn t|isn t|wasn t|can t|should|unsure|scheduled?|schedules|planned|allegedly|may|might|could|cannot|possibly|no|if|whether|would|couldn t)\b", text):
+            continue
+        relation = _clause_relation(text, left, right, entity_meta)
+        if relation != "mentioned_together":
+            return relation
+    return "mentioned_together"
+
+
+def _clause_relation(text, left, right, entity_meta):
+    if any(entity_meta[k].get("unidentified_role") for k in (left, right)):
         return "mentioned_together"
     if entity_meta[left].get("type") == "unknown_person" and entity_meta[right].get("type") == "observed_object":
         if re.search(r"\b(?:person|individual) (?:in |wearing )?(?:\w+ ){0,4}carrying (?:a|an) ", text):
             return "reported_carrying"
     labels = [_entity_text(entity_meta[key].get("label", key)) for key in (left, right)]
     if not all(entity_meta[k].get("type") == "unknown_person" or
-               (label and re.search(r"\b" + re.escape(label) + r"\b", text))
+               (label and re.search(r"(?<!\S)" + re.escape(label) + r"(?!\S)", text))
                for k, label in zip((left, right), labels)):
         return "mentioned_together"
     actor, target = map(re.escape, labels)
@@ -59,6 +71,47 @@ def _infer_relation(claim_text: str, left: str, right: str, entity_meta: dict) -
     if entity_meta[left].get("type") == "unknown_person" and display_type(entity_meta[right]) == "vehicle":
         if re.search(r"\b" + actor + r" (?:\w+ ){0,9}towards? (?:a |an |the )?" + target + r"\b", text):
             return "reported_moving_toward"
+    subject = r"\b" + actor + r"\s+"
+    obj = r"(?:a |an |the )?" + target + r"\b"
+    human = entity_meta[left].get("type") in ("person", "unknown_person")
+    if human:
+        # Require the grammatical subject, object and verb in the same clause.
+        pair = r"(?<!\S)" + actor + r" (?:ने|ne) " + target
+        if re.search(pair + r" (?:को|ko) (?:देखा|देखी|dekha|dekhi)(?!\S)", text):
+            return "observed"
+        if entity_meta[right].get("type") == "device":
+            if re.search(pair + r" (?:को |ko )?(?:उठाया|उठाई|uthaya|uthayi|uthaaya|लिया|liya)(?!\S)", text):
+                return "took"
+            if re.search(pair + r" (?:पहना|पहनी|pehna|pehni)(?!\S)", text) and display_type(entity_meta[right]) == "clothing":
+                return "wearing"
+        if entity_meta[right].get("type") == "place" and re.search(
+                r"(?<!\S)" + actor + " " + target + r" (?:में|mein|me) (?:गया|गई|gaya|gayi|gai)(?!\S)", text):
+            return "movement"
+        if re.search(r"\b" + target + r" (?:was|is|had been) (?:seen|observed|spotted) by " + actor + r"\b", text):
+            return "observed"
+        if entity_meta[right].get("type") == "place":
+            route = r"(?:(?:crossed|passed|walked across) (?:[\w]+ ){1,5}and (?:then )?)?"
+            if re.search(subject + route + r"(?:walked|went|passed|left|exited|came) (?:through|past|via) " + obj, text):
+                return "movement"
+            if re.search(subject + r"(?:crossed|walked across) " + obj, text):
+                return "movement"
+        if entity_meta[right].get("type") == "device":
+            clothing = r"(?:(?:in|wearing) (?:a |an |the )?(?:\w+ ){0,3}(?:jacket|coat|shirt) )?"
+            if re.search(subject + clothing + r"(?:left|leave|walked|walking|departed) with " + obj, text):
+                return "seen_with"
+        if re.search(subject + r"(?:was |is )?(?:holding|held|carrying|carried|transported) " + obj, text):
+            return "carried"
+        if re.search(r"\b" + target + r" (?:was|is|had been) (?:carried|held|transported) by " + actor + r"\b", text):
+            return "carried"
+        if re.search(subject + r"(?:saw|observed|watched|spotted|noticed|witnessed) " + obj, text):
+            return "observed"
+        if re.search(subject + r"(?:gave|handed|passed|delivered) (?:over )?" + obj + r" to\b", text):
+            return "transferred"
+        if re.search(subject + r"(?:came|come|walked|walk|stepped) out of (?:the )?(?:\w+ ){1,4}carrying " + obj, text):
+            return "reported_carrying"
+    if (human or display_type(entity_meta[left]) == "vehicle") and entity_meta[right].get("type") == "place":
+        if re.search(subject + r"(?:enter|entered|exit|exited|leave|left|pass|passed|walked into|went into|came out of|come out of|departed from|arrived at|walk past|walked past) " + obj, text):
+            return "movement"
     if entity_meta[left].get("type") == "person" and entity_meta[right].get("type") == "place":
         if re.search(r"\b" + actor + r" (?:remained|stayed) (?:inside|in|at) (?:the )?" + target + r"\b", text):
             return "reported_presence"
@@ -67,7 +120,7 @@ def _infer_relation(claim_text: str, left: str, right: str, entity_meta: dict) -
                          (r"(?:labeled|labelled|marked) ", "labelled"),
                          (r"(?:is|was) located (?:in|inside) (?:the )?", "located_in"),
                          (r"(?:was |is )?assigned to (?:\w+ )?", "assigned_to"),
-                         (r"(?:was |is )?(?:visible |stored |kept )?(?:on|in|inside|at) (?:the )?", "located_at"),
+                         (r"(?:was |is |remained )?(?:visible |stored |kept )?(?:on|in|inside|at) (?:the )?", "located_at"),
                          (r"(?:entered|exited|left|passed) (?:the )?", "movement"),
                          (r"(?:saw|observed|watched) ", "observed")):
         if kind == "wearing" and (entity_meta[left].get("type") not in ("person", "unknown_person") or display_type(entity_meta[right]) != "clothing"):
@@ -254,8 +307,13 @@ def _restore_mentions(claims, entities):
             entity["entity_type"] = "device"
         if re.fullmatch(r"(?:electronic |access |dispatch |inventory )?(?:log|sheet|record)", label, re.I):
             entity["entity_type"] = "record"
+    place_labels = sorted({e["name"] for e in entities if e.get("entity_type") == "place" and e.get("name")}, key=len, reverse=True)
+    # Match the longest place at each offset. A short form may still occur separately.
+    places = re.compile(r"\b(?:" + "|".join(re.escape(x).replace(r"\ ", "[ -]") for x in place_labels) + r")\b", re.I) if place_labels else None
+    role_labels = {e["key"]: e.get("name", "").casefold() for e in entities if e.get("key") and e.get("name")}
     for claim in claims:
         text = str(claim.get("text") or "")
+        literal_places = {m[0].lower().replace("-", " ") for m in places.finditer(text)} if places else set()
         keys = list(claim.get("entities") or [])
         if re.search(r"\b(?:scheduled?|schedules|planned)\b", text, re.I) and claim.get("claim_id"):
             event_id = "EVENT-" + claim["claim_id"]
@@ -283,6 +341,8 @@ def _restore_mentions(claims, entities):
                 continue
             if len(matches) == 1 and re.search(r"\b" + re.escape(name) + r"\b", text, re.I):
                 key = next(iter(matches))
+                if key.startswith("PLACE-") and name.lower().replace("-", " ") not in literal_places:
+                    continue
                 if key.startswith("PERSON-") and not re.search(r"\b" + re.escape(name) + r"\b", text):
                     continue
                 if key.startswith("PERSON-") and len(name.split()) == 1 and re.search(
@@ -290,6 +350,22 @@ def _restore_mentions(claims, entities):
                     continue
                 if key not in keys:
                     keys.append(key)
+        # A role the source explicitly cannot identify is not a named person or device.
+        for match in re.finditer(
+                r"\b(?:could not|cannot|did not|unable to|couldn't) (?:identify|recognize|recognise) "
+                r"(?:the |a |an )?(driver|rider|passenger|guard|visitor|witness|caller|employee|operator|courier|owner)\b"
+                r"(?!\s+(?:of\s+)?(?:software|license|licence|card|device|program|file)\b)", text, re.I):
+            role = match[1].lower()
+            if not claim.get("claim_id"):
+                continue
+            keys = [k for k in keys if role_labels.get(k) != role]
+            key = f"UNIDENTIFIED-{claim['claim_id']}-{role}"
+            if key not in role_labels:
+                name = f"Unidentified {role} · {claim['claim_id']}"
+                entities.append(dict(key=key, name=name, entity_type="unknown_person", unidentified_role=role, claims=[], evidence=[]))
+                role_labels[key] = name.casefold()
+            if key not in keys:
+                keys.append(key)
         claim["entities"] = keys
 
 
@@ -315,6 +391,7 @@ def _raw_entity_meta(entities: list[dict]) -> tuple[dict, dict, dict]:
                 "id": key,
                 "label": "Unknown person" if key == "PERSON-UNKNOWN" else ent.get("name", key),
                 "type": ent.get("entity_type", "unknown"),
+                  **({"unidentified_role": ent["unidentified_role"]} if ent.get("unidentified_role") else {}),
             }
             claim_sets[key] = set(ent.get("claims", []))
             evidence_sets[key] = set(ent.get("evidence", []))
@@ -541,7 +618,7 @@ def _build_graph(claims: list[dict], entities: list[dict],
     sources = {c.get("claim_id"): {k: c.get(k) for k in ("text","when","source_file_id","source_ref","claim_id")} for c in claims}
     for edge in edges:
         edge["quotes"] = [sources[k] for k in dict.fromkeys(edge["claims"]) if k in sources]
-        edge["directed"] = edge["relation"] in {"reported_presence","reported_moving_toward","reported_carrying","wearing","labelled","located_in","access_logged","pushed","placed_in","assaulted","took","carried","assigned_to","located_at","movement","observed"}
+        edge["directed"] = edge["relation"] in {"seen_with","transferred","reported_presence","reported_moving_toward","reported_carrying","wearing","labelled","located_in","access_logged","pushed","placed_in","assaulted","took","carried","assigned_to","located_at","movement","observed"}
     node_ids = {node["id"] for node in entity_meta.values()}
     if len(node_ids) != len(entity_meta) or node_ids.intersection(dynamic_aliases):
         raise ValueError("Duplicate or unresolved canonical graph identity")

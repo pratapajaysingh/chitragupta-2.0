@@ -315,6 +315,15 @@ async def run_report_generation(case_id: str, case_state: dict | None = None) ->
     # Compute tamper-evident hash of the report body
     if case_state is not None:
         report["global_case_state"] = case_state
+        media = case_state.get("media_claims", [])
+        if media:
+            from .speech import aligned_frames
+            report["media_alignment"] = aligned_frames(media)
+            limits = report["findings"]["limitations"]
+            if any(m["event_type"] == "speech_transcript" for m in media):
+                limits.append("Automatic transcripts require listening to the original. Speaker identity is unverified.")
+            if any(m["event_type"] == "keyframe" for m in media):
+                limits.append("Local review selected frames only. No semantic vision or acoustic event classification was run.")
         if case_state.get("analysis_errors"):
             report["analysis_status"] = "partial"
             report["unverified"] = case_state["analysis_errors"]

@@ -948,6 +948,8 @@ async def download_report(
             ref = (f"audio {src['start_ms']}-{src['end_ms']} ms" if src["modality"] == "audio"
                    else f"video frame {src['frame_index']} at {src['start_ms']} ms")
             lines.append(f"  {claim['claim_id']} | {claim['source_file_id']} | {ref} | {claim['text']}")
+        for link in report.get("media_alignment", []):
+            lines.append(f"  Playback overlap only | {link['file_id']} | {link['audio']} | {', '.join(link['frames'])}")
         for warning in state.get("extraction_warnings", []):
             lines.append(f"  Warning: {warning['file_id']} {warning['source_ref']} {warning['message']}")
         lines.append("")
