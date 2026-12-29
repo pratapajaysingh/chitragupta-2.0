@@ -60,3 +60,24 @@ def test_pdf_statement_and_badge_split(monkeypatch):
     assert "Arjun" not in use and "opening the door" in use
     assert ", statement" in next(r for t, r in refs.items() if t.startswith("He left"))
     assert ", statement" not in next(r for t, r in refs.items() if "red box" in t)
+
+
+def test_pdf_speaker_does_not_leak_into_following_narrative(monkeypatch):
+    import pypdf
+    from app.agents import extractor
+
+    page = ("Omar Khan states: At 09:29 I saw a person carry a box.\n"
+            "I could not identify the person.\n"
+            "At 09:32, Maya found cabinet R4 open and SB-62 missing.\n"
+            "The report does not identify the silver box as SB-62.")
+
+    class Reader:
+        def __init__(self, _):
+            self.pages = [type("P", (), {"extract_text": lambda self: page})()]
+
+    monkeypatch.setattr(pypdf, "PdfReader", Reader)
+    out = asyncio.run(extractor._extract_pdf(b"", "EV-1"))
+    by_text = {e.text: e.source_ref for e in out}
+    assert ", speaker Omar Khan" in by_text["I could not identify the person."]
+    assert ", speaker " not in by_text["At 09:32, Maya found cabinet R4 open and SB-62 missing."]
+    assert ", statement" not in by_text["The report does not identify the silver box as SB-62."]

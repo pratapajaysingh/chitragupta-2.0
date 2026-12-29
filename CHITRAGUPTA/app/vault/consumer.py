@@ -23,7 +23,11 @@ def process_pending_events(conn, writer):
     with _sync:
         events = conn.execute("SELECT * FROM events WHERE event_id>? ORDER BY event_id", (get_offset(conn,"vault"),)).fetchall()
         for event in events:
-            if event["event_type"] in ("FILE_SEALED","FILE_QUARANTINED","FILE_TAMPERED"):
+            if event["event_type"] == "FILE_REMOVED":
+                removed = json.loads(event["payload_json"])
+                writer.sync_evidence_note(dict(removed, status="removed"))
+                writer.mark_claims_stale(removed["case_id"], removed["file_id"])
+            elif event["event_type"] in ("FILE_SEALED","FILE_QUARANTINED","FILE_TAMPERED"):
                 payload = json.loads(event["payload_json"])
                 row = conn.execute("SELECT * FROM evidence_files WHERE file_id=?", (payload.get("file_id"),)).fetchone()
                 if row:

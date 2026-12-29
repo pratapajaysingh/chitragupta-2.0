@@ -16,7 +16,7 @@ from app.vault.writer import get_writer
 from app.vault.notes import parse_note
 
 
-def test_witness_and_cctv_final_export(client, officer_headers, tmp_path, monkeypatch):
+def test_witness_and_cctv_final_export(client, officer_headers, judge_headers, tmp_path, monkeypatch):
     def post(path, **kw):
         r = client.post(path, headers=officer_headers, **kw)
         r.raise_for_status()
@@ -54,8 +54,8 @@ def test_witness_and_cctv_final_export(client, officer_headers, tmp_path, monkey
     monkeypatch.setenv("VISION_MODEL", "qwen3-vl:4b")
     monkeypatch.setattr(extractor.llm_client,"chat_json",models)
     run = post(root+"/analyze")["run_id"]
-    def get(path):
-        r=client.get(path,headers=officer_headers)
+    def get(path, headers=officer_headers):
+        r=client.get(path,headers=headers)
         r.raise_for_status()
         return r
     deadline=time.monotonic()+60
@@ -65,8 +65,8 @@ def test_witness_and_cctv_final_export(client, officer_headers, tmp_path, monkey
             break
         time.sleep(.1)
     assert status["status"]=="completed",status
-    report=get(root+"/report/download?format=json").json()
-    plain=get(root+"/report/download").text
+    report=get(root+"/report/download?format=json", judge_headers).json()
+    plain=get(root+"/report/download", judge_headers).text
     state=report["global_case_state"]
     assert state["run_id"]==run and not state["extraction_warnings"]
     assert len(state["flag_ids"])==1 and len(state["claim_ids"])==4

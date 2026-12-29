@@ -103,9 +103,18 @@ def seal_file(
             if previous:
                 storage.safe_delete(tmp_path)
                 raise DuplicateVideoError(f"Video already uploaded as {previous['file_id']}")
-        row = conn.execute("SELECT COALESCE(MAX(seq), 0) + 1 AS next_seq FROM evidence_files").fetchone()
-        seq = row["next_seq"]
-        file_id = f"EV-{seq:04d}"
+        seq = conn.execute("""
+            SELECT MAX(last_seq, COALESCE((SELECT MAX(seq) FROM evidence_files), 0))
+            FROM evidence_sequence
+        """).fetchone()[0]
+        # Legacy installations can have orphaned files without an audit entry.
+        while True:
+            seq += 1
+            file_id = f"EV-{seq:04d}"
+            quarantine = config.get_settings().storage_dir / "quarantine" / f"{file_id}.bin"
+            if not storage.stored_path_for(file_id).exists() and not quarantine.exists():
+                break
+        conn.execute("UPDATE evidence_sequence SET last_seq=?", (seq,))
         conn.execute(
             """
             INSERT INTO evidence_files (seq, file_id, case_id, original_filename, file_type, content_type,

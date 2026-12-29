@@ -4,15 +4,12 @@ import pytest
 from pathlib import Path
 from fastapi.testclient import TestClient
 from app.main import app
-from app.db import get_connection, init_db
+from app.db import get_connection
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch):
-    """Test client with isolated sqlite db."""
-    db_file = tmp_path / "test_chitragupta.db"
-    monkeypatch.setenv("DB_PATH", str(db_file))
-    init_db()
+def client(test_db):
+    """Use the shared seeded fixture with isolated DB, storage and vault."""
     with TestClient(app) as test_client:
         yield test_client
 
@@ -212,15 +209,8 @@ def test_case_audit_endpoint(client):
     assert len(log) == 3
 
 
-def test_court_report_download(client):
-    """Test downloading the court forensic report."""
-    login_res = client.post(
-        "/auth/badge-login",
-        json={"username": "officer_17", "id_photo": "mock"},
-    )
-    token = login_res.json()["access_token"]
-    headers = {"Authorization": f"Bearer {token}"}
-
+def test_court_report_download(client, judge_headers):
+    headers = judge_headers
     client.get("/cases/active", headers=headers)
 
     res = client.get("/cases/CASE-001/report/download", headers=headers)
@@ -316,3 +306,20 @@ def test_remove_unused_evidence_endpoint(client):
     check_row = conn.execute("SELECT * FROM evidence_files WHERE file_id = 'EV-0999'").fetchone()
     conn.close()
     assert check_row is None
+
+
+def test_switching_cases_keeps_evidence_separate(client):
+    login = client.post("/auth/badge-login", json={"username": "officer_17", "id_photo": "mock"})
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    first = client.get("/cases/active", headers=headers).json()["case_id"]
+    second = client.post("/cases", json={"name": "Second case"}, headers=headers).json()["case_id"]
+    upload = client.post(
+        f"/cases/{first}/evidence", headers=headers,
+        files={"upload": ("first.csv", b"timestamp,event\n2026-10-31 06:00:00,first\n", "text/csv")},
+    )
+    assert upload.status_code == 201
+    file_id = upload.json()["file_id"]
+    assert client.get(f"/cases/{second}/evidence", headers=headers).json() == []
+    assert client.delete(f"/cases/{second}/evidence/{file_id}", headers=headers).status_code == 404
+    rows = client.get(f"/cases/{first}/evidence", headers=headers).json()
+    assert [row["file_id"] for row in rows] == [file_id]

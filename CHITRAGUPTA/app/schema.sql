@@ -63,6 +63,18 @@ BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit_log
 BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END;
 
+-- Keep the allocation watermark even when the newest evidence is removed.
+CREATE TABLE IF NOT EXISTS evidence_sequence (
+  singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+  last_seq INTEGER NOT NULL
+);
+INSERT OR IGNORE INTO evidence_sequence VALUES (1, 0);
+UPDATE evidence_sequence SET last_seq = MAX(last_seq,
+  COALESCE((SELECT MAX(seq) FROM evidence_files), 0),
+  COALESCE((SELECT MAX(CAST(substr(file_id,4) AS INTEGER)) FROM ledger_entries), 0),
+  COALESCE((SELECT MAX(CAST(substr(file_id,4) AS INTEGER)) FROM audit_log WHERE file_id LIKE 'EV-%'), 0)
+);
+
 CREATE TABLE IF NOT EXISTS alerts (
   alert_id INTEGER PRIMARY KEY AUTOINCREMENT,
   created_at TEXT NOT NULL,
@@ -94,7 +106,7 @@ CREATE TABLE IF NOT EXISTS analysis_runs (
   status TEXT NOT NULL CHECK (status IN (
     'pending','extracting','building_claims',
     'checking_contradictions','skeptic_review',
-    'generating_report','completed','failed'
+    'generating_report','completed','partial','failed'
   )),
   started_at TEXT NOT NULL,
   completed_at TEXT,

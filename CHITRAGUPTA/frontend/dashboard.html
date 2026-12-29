@@ -64,7 +64,14 @@
         .workspace-title { margin: 5px 0 4px; color: #fff; font-size: clamp(22px, 2.4vw, 30px); line-height: 1.2; font-weight: 800; letter-spacing: -0.7px; }
         .workspace-copy { margin: 0; color: var(--mute); font-size: 12px; }
         .case-pill { display: inline-flex; align-items: center; gap: 8px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); font-size: 11px; font-weight: 700; white-space: nowrap; }
-        .case-pill i { color: var(--green); }
+        .case-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 100%; }
+        .case-pill { max-width: 100%; }
+        #case-dialog { margin: auto; padding: 24px; width: min(400px, 92vw); background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 14px; }
+        #case-dialog::backdrop { background: #000a; }
+        #case-name { width: 100%; margin: 6px 0; padding: 10px; border: 1px solid var(--line); background: #10151c; border-radius: 8px; }
+        #case-error { color: #fca5a5; font-size: 13px; }
+        .btn-custom:disabled { opacity: .55; cursor: wait; }
+        .case-pill select { min-width: 0; max-width: min(44vw, 360px); background: var(--panel); color: var(--text); cursor: pointer; }
 
         /* Agent Status Horizontal Scroll */
         .agents { display: flex; gap: 8px; overflow-x: auto; padding: 0 0 18px; margin-bottom: 24px; border-bottom: 1px solid var(--line); scrollbar-width: none; }
@@ -188,9 +195,13 @@
                     <h1 class="workspace-title">Welcome back, <span id="workspace-welcome-name">Investigator</span></h1>
                     <p class="workspace-copy">Review evidence, agent activity, and case decisions in one place.</p>
                 </div>
-                <div class="case-pill">
-                    <i data-lucide="shield-check" class="w-4 h-4"></i>
-                    <span>ACTIVE CASE · not loaded</span>
+                <div class="case-controls">
+                    <div class="case-pill">
+                        <i data-lucide="shield-check" class="w-4 h-4"></i>
+                        <label for="case-switcher">Switch case</label>
+                        <select id="case-switcher" disabled autocomplete="off"><option>Loading cases…</option></select>
+                    </div>
+                    <button id="new-case" class="btn-custom text-xs" disabled>+ New case</button>
                 </div>
             </header>
 
@@ -206,7 +217,7 @@
             <section class="view-content on" id="v-ev">
                 <div class="mb-5">
                     <h1 class="text-2xl font-black">Evidence Workspace</h1>
-                    <p class="text-xs text-slate-400 mt-1">No case loaded</p>
+                    <p class="text-xs text-slate-400 mt-1" data-case-label>No case loaded</p>
                 </div>
                 <div class="card !p-6 sm:!p-10 text-center max-w-3xl mx-auto mb-5">
                     <div class="w-14 h-14 mx-auto mb-4 rounded-2xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center">
@@ -218,7 +229,7 @@
                         <i data-lucide="file-plus-2" class="w-4 h-4"></i>
                         <span>Select videos or documents</span>
                     </label>
-                    <input id="evidence-file-input" type="file" class="sr-only" multiple accept=".pdf,.csv,.xlsx,.xls,.doc,.docx,.jpg,.jpeg,.png,.mp4,.avi,.mkv">
+                    <input id="evidence-file-input" disabled type="file" class="sr-only" multiple accept=".pdf,.csv,.xlsx,.xls,.doc,.docx,.jpg,.jpeg,.png,.mp4,.avi,.mkv">
                     <p class="text-xs text-slate-500 mt-4">PDF, spreadsheets, documents, images, or video</p>
                     <ul id="selected-evidence-files" class="hidden mt-5 text-left text-sm text-slate-300 divide-y divide-[#2a2a2a]"></ul>
                 </div>
@@ -321,10 +332,23 @@
     </div>
 
     <!-- Report Modal -->
+    <dialog id="case-dialog" aria-labelledby="case-title">
+        <form id="case-form">
+            <h2 id="case-title" class="text-lg font-bold mb-4">New case</h2>
+            <label for="case-name" class="text-sm">Case name</label>
+            <input id="case-name" required maxlength="200" autofocus autocomplete="off" aria-describedby="case-error">
+            <p id="case-error" role="alert"></p>
+            <div class="flex justify-end gap-2 mt-4 text-sm">
+                <button id="case-cancel" type="button" class="btn-custom o">Cancel</button>
+                <button id="case-submit" class="btn-custom" type="submit">Create case</button>
+            </div>
+        </form>
+    </dialog>
+
     <dialog id="report-dialog" class="bg-[#121212] text-white border border-[#2a2a2a] rounded-none max-w-lg p-6 backdrop:bg-black/80">
         <div class="bg-white text-slate-900 rounded-none p-5">
             <h2 class="text-base font-extrabold text-[#123a73]">Chain of Custody Audit Report</h2>
-            <p class="mono text-xs text-slate-600 mb-3">No case loaded</p>
+            <p class="mono text-xs text-slate-600 mb-3" data-case-label>No case loaded</p>
             <ul class="text-xs text-slate-700 space-y-1 list-disc pl-4"><li>Report not generated yet.</li></ul>
         </div>
         <div class="flex items-center space-x-2 mt-4">
@@ -346,7 +370,7 @@
         // ── Session ──────────────────────────────────────────────────────────────
         const savedUser  = sessionStorage.getItem('chitragupta_user')  || 'AGRIM JAIN';
         const authToken  = sessionStorage.getItem('chitragupta_token') || null;
-        let ACTIVE_CASE_ID = sessionStorage.getItem('chitragupta_case_id') || null;
+
 
         // ── API helpers ──────────────────────────────────────────────────────────
         function apiHeaders() {
@@ -362,25 +386,6 @@
             return res.json();
         }
 
-        // Resolve the active case id (try /cases/active, then list)
-        async function resolveActiveCaseId() {
-            if (ACTIVE_CASE_ID) return ACTIVE_CASE_ID;
-            try {
-                const d = await apiFetch('/cases/active');
-                ACTIVE_CASE_ID = d.case_id;
-            } catch (_) {
-                try {
-                    const d = await apiFetch('/cases');
-                    const list = d.cases || d;
-                    if (Array.isArray(list) && list.length)
-                        ACTIVE_CASE_ID = list[list.length - 1].case_id;
-                } catch (_2) {}
-            }
-            if (ACTIVE_CASE_ID)
-                sessionStorage.setItem('chitragupta_case_id', ACTIVE_CASE_ID);
-            return ACTIVE_CASE_ID;
-        }
-
         // ── Boot ─────────────────────────────────────────────────────────────────
         window.addEventListener('load', async () => {
             document.getElementById('uname').textContent = savedUser.toUpperCase();
@@ -388,25 +393,6 @@
             if (window.lucide) lucide.createIcons();
             document.getElementById('evidence-file-input').addEventListener('change', renderSelectedEvidenceFiles);
 
-            await resolveActiveCaseId();
-
-            if (ACTIVE_CASE_ID) {
-                const pill = document.querySelector('.case-pill span');
-                if (pill) pill.textContent = `ACTIVE CASE · ${ACTIVE_CASE_ID}`;
-                document.querySelectorAll('.case-pill-id').forEach(el => el.textContent = ACTIVE_CASE_ID);
-            }
-
-            // Initial data load
-            await Promise.all([
-                refreshAgentBar(),
-                refreshTimeline('utc'),
-                refreshFlagsFeed(),
-                refreshNetworkGraph(),
-                refreshAuditLog(),
-            ]);
-
-            // Poll agents + LLM status every 8 seconds
-            setInterval(refreshAgentBar, 8000);
         });
 
         // ── File picker ──────────────────────────────────────────────────────────
@@ -502,9 +488,9 @@
             } catch (_) {}
 
             // 2. Fetch live agent statuses
-            if (!ACTIVE_CASE_ID) { _renderAgentBar(_agentsStatic); return; }
+            if (!window._activeCaseId) { _renderAgentBar(_agentsStatic); return; }
             try {
-                const data = await apiFetch(`/cases/${ACTIVE_CASE_ID}/agents`);
+                const data = await apiFetch(`/cases/${window._activeCaseId}/agents`);
                 const rows = data.agents || _agentsStatic;
                 _renderAgentBar(rows);
 
@@ -539,9 +525,9 @@
 
         async function refreshTimeline(mode) {
             if (mode) _timelineMode = mode;
-            if (!ACTIVE_CASE_ID) { _renderTimelineDOM(_eventsStatic, _timelineMode); return; }
+            if (!window._activeCaseId) { _renderTimelineDOM(_eventsStatic, _timelineMode); return; }
             try {
-                const data = await apiFetch(`/cases/${ACTIVE_CASE_ID}/timeline`);
+                const data = await apiFetch(`/cases/${window._activeCaseId}/timeline`);
                 const raw = data.events || [];
                 // Backend returns [utc_time, raw_time, text, source, has_conflict]
                 _timelineEvents = raw.map(e => [e[0], e[1], e[2], e[3], !!e[4]]);
@@ -600,9 +586,9 @@
         }
 
         async function refreshFlagsFeed() {
-            if (!ACTIVE_CASE_ID) { _liveFlags = null; renderFlagsFeed(); return; }
+            if (!window._activeCaseId) { _liveFlags = null; renderFlagsFeed(); return; }
             try {
-                const data = await apiFetch(`/cases/${ACTIVE_CASE_ID}/flags`);
+                const data = await apiFetch(`/cases/${window._activeCaseId}/flags`);
                 const flags = data.flags || [];
                 _liveFlags = flags.map(f => [
                     f.conflict_type || 'Unknown conflict',
@@ -650,9 +636,9 @@
                 : 'text-xs font-mono font-bold ml-2 text-slate-400';
 
             // Persist to backend if we have a real flag_id
-            if (flagId && ACTIVE_CASE_ID) {
+            if (flagId && window._activeCaseId) {
                 try {
-                    await apiFetch(`/cases/${ACTIVE_CASE_ID}/flags/${flagId}/review`, {
+                    await apiFetch(`/cases/${window._activeCaseId}/flags/${flagId}/review`, {
                         method: 'POST',
                         body: JSON.stringify({ decision: status.toLowerCase(), comment: commentBox.value.trim() }),
                     });
@@ -670,7 +656,7 @@
         // Identity questions are asked by the Identity Resolution Agent (static/identity-review.js);
         // answers are saved with the case and applied before the graph is built.
         function renderEntityClarifications() {
-            if (window.loadIdentityQuestions) window.loadIdentityQuestions(ACTIVE_CASE_ID);
+            if (window.loadIdentityQuestions) window.loadIdentityQuestions(window._activeCaseId);
         }
 
         function renderNetworkGraph() {
@@ -803,10 +789,10 @@
 
         async function refreshNetworkGraph() {
             if (window.loadGraph) return window.loadGraph();
-            if (!ACTIVE_CASE_ID) { renderNetworkGraph(); setGraphMode(graphMode); return; }
+            if (!window._activeCaseId) { renderNetworkGraph(); setGraphMode(graphMode); return; }
             try {
-                if (!await window.loadIdentityQuestions(ACTIVE_CASE_ID)) return;
-                const g = await apiFetch(`/cases/${ACTIVE_CASE_ID}/graph`);
+                if (!await window.loadIdentityQuestions(window._activeCaseId)) return;
+                const g = await apiFetch(`/cases/${window._activeCaseId}/graph`);
                 if (applyGraphJSON(g)) {
                     renderNetworkGraph();
                     if (graph3D) render3DGraph();
@@ -845,9 +831,9 @@
         }
 
         async function refreshAuditLog() {
-            if (!ACTIVE_CASE_ID) { _renderAuditRows(_auditStatic); return; }
+            if (!window._activeCaseId) { _renderAuditRows(_auditStatic); return; }
             try {
-                const data = await apiFetch(`/cases/${ACTIVE_CASE_ID}/audit`);
+                const data = await apiFetch(`/cases/${window._activeCaseId}/audit`);
                 const logs = data.logs || [];
                 if (logs.length) {
                     _renderAuditRows(logs.map(l => [l[0], l[1], l[2]]));

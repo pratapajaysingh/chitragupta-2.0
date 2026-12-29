@@ -11,7 +11,6 @@ from ..auth import get_current_user, require_roles
 from ..custody import verified_tempfile, FileTamperedError, LedgerCompromisedError
 from ..db import get_db
 from ..timeutil import utc_now_iso
-from ..agents.coordinator import display_status
 from ..agents.extractor import stream_offsets
 import subprocess
 
@@ -52,7 +51,7 @@ def findings(case_id: str, run_id: str | None = None, user=Depends(get_current_u
         "SELECT claim_id,decision,comment,reviewer,reviewed_at FROM media_reviews WHERE run_id=? ORDER BY id",
         (row["run_id"],))}
     state = json.loads(row["result_json"] or "{}").get("global_case_state", {})
-    return dict(run_id=row["run_id"],status=display_status(row),error=row["error_detail"],
+    return dict(run_id=row["run_id"],status=row["status"],error=row["error_detail"],
                 warnings=state.get("extraction_warnings", []),
                 findings=[dict(item,review=reviews.get(item["claim_id"])) for item in items])
 

@@ -121,6 +121,11 @@ def _load_vault_data(case_id: str) -> tuple[list[dict], list[dict]]:
                     raise
 
     _restore_mentions(claims, entities)
+    # Entity notes accumulate across historical runs. Only entities supported by
+    # this run's selected claims belong in its graph; otherwise removed evidence
+    # can leave stale, disconnected nodes behind.
+    active_entity_keys = {key for claim in claims for key in claim.get("entities", [])}
+    entities = [entity for entity in entities if entity.get("key") in active_entity_keys]
     return claims, entities
 
 

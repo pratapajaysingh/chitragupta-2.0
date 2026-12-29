@@ -520,7 +520,10 @@ def resolve_identities(meta: dict[str, dict], claims: list[dict], heuristic_alia
         return x
 
     same = [d for d in by_pair.values() if d["decision"] == "same" and live(d["entity_a"]) and live(d["entity_b"])]
-    blocked = [(d["entity_a"], d["entity_b"]) for d in by_pair.values() if d["decision"] == "different"]
+    # Old investigator decisions can outlive entities removed with purged evidence.
+    # Never add those stale keys to the union-find parent map.
+    blocked = [(d["entity_a"], d["entity_b"]) for d in by_pair.values()
+               if d["decision"] == "different" and live(d["entity_a"]) and live(d["entity_b"])]
     blocked.extend(p.key for p in candidates if identity_limit(*p.key, meta, claims))
     blocked.extend((d["entity_a"], d["entity_b"]) for d in same
                    if identity_limit(d["entity_a"], d["entity_b"], meta, claims))

@@ -23,7 +23,7 @@ from ..vault.writer import VaultWriter
 from ..vault.notes import parse_note
 from ..llm import model_health
 from ..agents.coordinator import (
-    display_status,
+    PIPELINE,
     run_analysis,
     get_analysis_status,
     get_analysis_result,
@@ -197,11 +197,14 @@ def analysis_status(
     return status
 
 
+require_report_access = require_roles("prosecutor", "judge", "admin")
+
+
 @router.get("/cases/{case_id}/analysis/result")
 def analysis_result(
     case_id: str = FPath(..., pattern=r"^CASE-\d{3,}$"),
     run_id: Optional[str] = None,
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(require_report_access),
 ) -> dict:
     """
     Get the final result of a completed analysis run.
@@ -213,8 +216,7 @@ def analysis_result(
         raise HTTPException(status_code=404, detail=f"No analysis runs found for case {case_id}")
 
     current_status = status.get("status", "")
-    if current_status in ("pending", "extracting", "building_claims",
-                          "checking_contradictions", "skeptic_review", "generating_report"):
+    if current_status in PIPELINE:
         raise HTTPException(
             status_code=202,
             detail=f"Analysis still running (stage: {current_status}). Check /analysis/status.",
@@ -339,33 +341,7 @@ _AGENT_NAMES = [
 ]
 
 
-STAGE_TO_ACTIVE_AGENT = {
-    "pending": "Case Coordinator",
-    "started": "Case Coordinator",
-    "extracting": "Extractor",
-    "building_claims": "Claims Builder",
-    "checking_contradictions": "Contradiction Detector",
-    "skeptic_review": "Skeptic",
-    "generating_report": "Report Agent",
-}
-
-STAGE_SEQUENCE = [
-    "pending",
-    "extracting",
-    "building_claims",
-    "checking_contradictions",
-    "skeptic_review",
-    "generating_report",
-]
-
-AGENT_TO_STAGE = {
-    "Case Coordinator": 0,
-    "Extractor": 1,
-    "Claims Builder": 2,
-    "Contradiction Detector": 3,
-    "Skeptic": 4,
-    "Report Agent": 5,
-}
+AGENT_TO_STAGE = {agent: index for index, agent in enumerate(PIPELINE.values())}
 
 
 @router.get("/cases/{case_id}/agents")
@@ -398,9 +374,9 @@ def get_agents(
             (case_id,),
         ).fetchone()
 
-    run_status = display_status(run_row) if run_row else "idle"
+    run_status = run_row["status"] if run_row else "idle"
     cfg = get_settings()
-    is_pipeline_active = (run_status in STAGE_TO_ACTIVE_AGENT) or (run_status in ("running", "started"))
+    is_pipeline_active = (run_status in PIPELINE) or (run_status in ("running", "started"))
     llm_online, _ = check_llm_online(pipeline_running=is_pipeline_active)
 
     health = model_health(cfg.llm_base_url, cfg.llm_model)
@@ -413,8 +389,8 @@ def get_agents(
         agents = [[name, "done", "Completed"] for name in _AGENT_NAMES]
     elif is_pipeline_active:
         pipeline_running = True
-        active_agent = STAGE_TO_ACTIVE_AGENT.get(run_status, "Case Coordinator")
-        cur_idx = STAGE_SEQUENCE.index(run_status) if run_status in STAGE_SEQUENCE else 0
+        active_agent = PIPELINE.get(run_status, "Case Coordinator")
+        cur_idx = AGENT_TO_STAGE[active_agent]
 
         agents = []
         for name in _AGENT_NAMES:
@@ -800,65 +776,35 @@ async def get_graph(
 # Report generation endpoint
 # ---------------------------------------------------------------------------
 
-@router.get("/cases/{case_id}/report")
-async def get_report(
+async def _load_report(
     case_id: str = FPath(..., pattern=r"^CASE-\d{3,}$"),
-    user: dict = Depends(require_roles("prosecutor", "judge", "admin")),
+    user: dict = Depends(require_report_access),
     conn: sqlite3.Connection = Depends(get_db),
-) -> dict:
-    """
-    Generate and return a court-ready forensic report for a case.
-
-    The report includes:
-    - Case summary and evidence inventory
-    - Timeline of events
-    - All extracted claims
-    - Contradictions (survived vs. explained)
-    - Entity network summary and investigation leads
-    - Tamper-evident report hash
-
-    Access restricted to prosecutor, judge, and admin roles.
-    """
-    row = conn.execute("SELECT case_id FROM cases WHERE case_id = ?", (case_id,)).fetchone()
+) -> tuple[str, dict]:
+    row = conn.execute("SELECT name FROM cases WHERE case_id = ?", (case_id,)).fetchone()
     if not row:
-        raise HTTPException(status_code=404, detail=f"Case {case_id} not found")
-
+        raise HTTPException(status_code=404, detail="Case not found")
     try:
         report = get_analysis_result(case_id) or await run_report_generation(case_id)
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Report generation failed: {exc}")
+        raise HTTPException(status_code=500, detail=f"Report generation failed: {exc}") from exc
+    return row["name"], report
 
-    return report
 
+@router.get("/cases/{case_id}/report")
+async def get_report(data: tuple[str, dict] = Depends(_load_report)) -> dict:
+    """Return the court report to prosecutors, judges and admins."""
+    return data[1]
 
-# ---------------------------------------------------------------------------
-# Court report download — returns a human-readable plain-text file
-# ---------------------------------------------------------------------------
 
 @router.get("/cases/{case_id}/report/download")
 async def download_report(
-    case_id: str = FPath(..., pattern=r"^CASE-\d{3,}$"),
     format: Optional[str] = None,
-    user: dict = Depends(require_roles("police", "forensic", "prosecutor", "judge", "admin")),
-    conn: sqlite3.Connection = Depends(get_db),
+    data: tuple[str, dict] = Depends(_load_report),
 ):
-    """
-    Download a court-ready forensic report as a plain-text file or JSON.
-
-    Returns a text/plain attachment named ``court_report_{case_id}.txt``
-    containing all sections of the forensic analysis in human-readable form,
-    ending with the tamper-evident SHA-256 report hash.
-    If ?format=json is passed, returns the full report dictionary.
-    """
-    row = conn.execute("SELECT case_id, name FROM cases WHERE case_id = ?", (case_id,)).fetchone()
-    if not row:
-        raise HTTPException(status_code=404, detail=f"Case {case_id} not found")
-
-    try:
-        report = get_analysis_result(case_id) or await run_report_generation(case_id)
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Report generation failed: {exc}")
-
+    """Download the court report as text or JSON."""
+    case_name, report = data
+    case_id = report["case_id"]
     if format == "json":
         return report
 
@@ -871,7 +817,7 @@ async def download_report(
         "  CHITRAGUPTA AUTONOMOUS FORENSIC REPORT",
         sep,
         f"  Case ID   : {report['case_id']}",
-        f"  Case Name : {display_name(row['name'])}",
+        f"  Case Name : {display_name(case_name)}",
         f"  Created By: {report['created_by']}",
         f"  Generated : {report['generated_at']}",
         sep,
@@ -898,6 +844,11 @@ async def download_report(
         f"  Entities identified : {s['total_entities_identified']}",
         "",
     ]
+
+    if report.get("case_reference_warnings"):
+        lines += ["CASE REFERENCE CHECK", "-" * 40]
+        lines.extend(f"  Warning: {warning}" for warning in report["case_reference_warnings"])
+        lines.append("")
 
     # Section 2 — Evidence Inventory
     lines += ["SECTION 2 — EVIDENCE INVENTORY", "-" * 40]

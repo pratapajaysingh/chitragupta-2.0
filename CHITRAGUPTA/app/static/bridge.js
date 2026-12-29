@@ -110,8 +110,7 @@
     if (document.getElementById('dashboard-app-container')) {
         console.log("[Chitragupta Bridge] Hooking Dashboard Workspace...");
 
-        let activeCaseId = sessionStorage.getItem('chitragupta_case_id') || "CASE-005";
-        window._activeCaseId = activeCaseId;
+        let activeCaseId = sessionStorage.getItem('chitragupta_case_id');
         window._currentGraphNodes = [];
         window._currentGraphEdges = [];
         window._currentFlags = [];
@@ -124,25 +123,94 @@
         window.refreshNetworkGraph = function(...args) { return loadGraph.apply(this, args); };
         window.refreshAuditLog = function(...args) { return loadAudit.apply(this, args); };
 
+        function openCase(id) {
+            if (id === activeCaseId) return;
+            // Pending requests stay bound to the current document until unload.
+            sessionStorage.setItem('chitragupta_case_id', id);
+            document.getElementById('case-switcher').disabled = true;
+            window.location.reload();
+        }
+
+        function hookCaseCreation() {
+            const button = document.getElementById('new-case');
+            const dialog = document.getElementById('case-dialog');
+            const form = document.getElementById('case-form');
+            const input = document.getElementById('case-name');
+            const error = document.getElementById('case-error');
+            const submit = document.getElementById('case-submit');
+            const cancel = document.getElementById('case-cancel');
+            button.disabled = false;
+            button.onclick = () => {
+                form.reset();
+                error.textContent = '';
+                dialog.showModal();
+            };
+            cancel.onclick = () => dialog.close();
+            dialog.oncancel = event => {
+                if (submit.disabled) event.preventDefault();
+            };
+            form.onsubmit = async event => {
+                event.preventDefault();
+                if (submit.disabled) return;
+                const name = input.value.trim();
+                if (!name) {
+                    error.textContent = 'Enter a case name.';
+                    return;
+                }
+                error.textContent = '';
+                submit.disabled = cancel.disabled = true;
+                try {
+                    const response = await apiFetch('/cases', {
+                        method: 'POST', body: JSON.stringify({name})
+                    });
+                    if (response.status === 403) {
+                        error.textContent = 'Your account cannot create cases.';
+                    } else if (response.ok) {
+                        const created = await response.json();
+                        openCase(created.case_id);
+                        return;
+                    } else {
+                        error.textContent = 'Could not create the case. Please try again.';
+                    }
+                } catch {
+                    error.textContent = 'Could not confirm creation. Reload and check the case list.';
+                }
+                submit.disabled = cancel.disabled = false;
+            };
+        }
+
         async function initDashboard() {
             await ensureAuth();
 
-            // 1. Resolve Active Case
+            const picker = document.getElementById('case-switcher');
             try {
-                const caseRes = await apiFetch('/cases/active');
-                if (caseRes.ok) {
-                    const caseData = await caseRes.json();
-                    activeCaseId = caseData.case_id;
-                    sessionStorage.setItem('chitragupta_case_id', activeCaseId);
-                    window._activeCaseId = activeCaseId;
-                    const pillSpan = document.querySelector('.case-pill span');
-                    if (pillSpan) {
-                        pillSpan.textContent = `ACTIVE CASE · ${caseData.name} (${caseData.case_id})`;
-                    }
+                const response = await apiFetch('/cases');
+                if (!response.ok) throw new Error('Could not list cases');
+                const cases = await response.json();
+                if (!cases.length) {
+                    const seed = await apiFetch('/cases/active');
+                    if (!seed.ok) throw new Error('Could not initialize case');
+                    cases.push(await seed.json());
                 }
-            } catch (e) {
-                console.warn("[Chitragupta Bridge] Failed to fetch active case:", e);
+                const selected = cases.find(c => c.case_id === activeCaseId) || cases[0];
+                activeCaseId = selected.case_id;
+                sessionStorage.setItem('chitragupta_case_id', activeCaseId);
+                window._activeCaseId = activeCaseId;
+                const label = c => `${c.case_id} · ${c.name}`;
+                picker.replaceChildren(...cases.map(c => new Option(label(c), c.case_id)));
+                picker.value = activeCaseId;
+                picker.disabled = false;
+                picker.onchange = () => openCase(picker.value);
+                hookCaseCreation();
+                document.querySelectorAll('[data-case-label]').forEach(el => {
+                    el.textContent = label(selected);
+                });
+            } catch (error) {
+                picker.replaceChildren(new Option('Unable to load cases. Reload to retry.'));
+                console.error(error);
+                return;
             }
+            setInterval(loadAgents, 8000);
 
             // Make evidence upload available before loading dashboard panels. The
             // identity panel can wait on a slow model provider, and must not block
@@ -420,6 +488,9 @@
             const fileInput = document.getElementById('evidence-file-input');
             if (!fileInput) return;
 
+            const newCase = document.getElementById('new-case');
+            fileInput.disabled = false;
+            const picker = document.getElementById('case-switcher');
             fileInput.onchange = async function (e) {
                 const files = Array.from(e.target.files || []);
                 if (files.length === 0) return;
@@ -428,6 +499,15 @@
                     window.showToast(`Sealing ${files.length} document(s) in custody ledger...`, 'info');
                 }
 
+                newCase.disabled = picker.disabled = fileInput.disabled = true;
+                try {
+                    await uploadEvidence(files);
+                } finally {
+                    newCase.disabled = picker.disabled = fileInput.disabled = false;
+                }
+            };
+
+            async function uploadEvidence(files) {
                 let sealed = 0;
                 for (const file of files) {
                     const formData = new FormData();
@@ -466,7 +546,7 @@
 
                 // Automatically kick off the AI agent investigation pipeline
                 if (sealed) await triggerAnalysis();
-            };
+            }
         }
 
         // --- Trigger Pipeline & Real-Time Polling ---
@@ -483,7 +563,7 @@
                 button.querySelector('span').textContent = tracking ? 'Investigation running…'
                     : retry ? 'Resume Investigation' : 'Start Autonomous AI Investigation';
             }
-            if (report) report.hidden = !partial;
+            if (report) report.hidden = !partial || !canReadReport();
             if (badge) {
                 badge.style.color = retry ? '#fbbf24' : '';
                 badge.textContent = partial ? 'Unverified findings · ' + detail : detail;
@@ -947,19 +1027,25 @@
         window.loadAudit = loadAudit;
 
         // --- Court Ready Report Generation, Preview & Download ---
+        function canReadReport() {
+            return ['prosecutor', 'judge', 'admin'].includes(sessionStorage.getItem('chitragupta_role'));
+        }
+
         async function loadReport() {
             const msgEl = document.getElementById('report-status-msg');
+            if (!canReadReport()) {
+                const notice = 'Court reports are available to prosecutors, judges and administrators.';
+                if (msgEl) msgEl.textContent = notice;
+                const preview = document.getElementById('v-rp');
+                if (preview) preview.textContent = notice;
+                window._latestReport = null;
+                return null;
+            }
             if (msgEl) msgEl.textContent = "Compiling court-ready report from ledger...";
 
             let report = null;
             try {
-                let res = await apiFetch(`/cases/${activeCaseId}/report/download?format=json`);
-                if (!res.ok) {
-                    res = await apiFetch(`/cases/${activeCaseId}/report`);
-                }
-                if (!res.ok) {
-                    res = await apiFetch(`/cases/${activeCaseId}/analysis/result`);
-                }
+                const res = await apiFetch(`/cases/${activeCaseId}/report`);
                 if (res.ok) {
                     report = await res.json();
                 }
@@ -1238,7 +1324,6 @@
         }
 
         window.downloadCourtReport = async function (format = 'txt') {
-            const token = sessionStorage.getItem('chitragupta_token');
             try {
                 const res = await apiFetch(`/cases/${activeCaseId}/report/download`);
                 if (res.ok) {
@@ -1259,17 +1344,9 @@
                     return;
                 }
             } catch (e) {
-                console.warn("[Chitragupta Bridge] apiFetch download failed, falling back to direct URL:", e);
+                console.warn("[Chitragupta Bridge] Report download failed:", e);
             }
-
-            // Fallback via authenticated query parameter
-            const targetUrl = `${API_BASE}/cases/${activeCaseId}/report/download${token ? `?token=${encodeURIComponent(token)}` : ''}`;
-            window.open(targetUrl, '_blank');
-            if (typeof window.showToast === 'function') {
-                window.showToast('Court report downloaded with SHA-256 seal!', 'success');
-            }
-            const dialog = document.getElementById('report-dialog');
-            if (dialog && dialog.open) dialog.close();
+            window.showToast?.('Unable to download court report.', 'error');
         };
 
         window.printCourtReport = function () {
@@ -1326,6 +1403,10 @@
                 if (msgEl) msgEl.textContent = "Compiling tamper-evident report from ledger...";
 
                 const report = await loadReport();
+                if (!report) {
+                    window.showToast?.(msgEl?.textContent || 'Court report unavailable.', 'error');
+                    return;
+                }
 
                 if (msgEl) msgEl.textContent = "";
 
@@ -1392,6 +1473,7 @@
                 sessionStorage.removeItem('chitragupta_token');
                 sessionStorage.removeItem('chitragupta_user');
                 sessionStorage.removeItem('chitragupta_role');
+                sessionStorage.removeItem('chitragupta_case_id');
                 window.location.href = 'index.html';
             };
         }

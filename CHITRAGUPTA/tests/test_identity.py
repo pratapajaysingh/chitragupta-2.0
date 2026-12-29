@@ -292,3 +292,17 @@ def test_slow_identity_is_backgrounded_and_failures_cached(client, officer_heade
             time.sleep(.05)
         assert questions()["pending"] == 4
         assert len(calls) == 4
+
+
+def test_stale_different_answer_does_not_crash_graph():
+    # Purged evidence may leave a decision referring to an entity absent from the vault.
+    meta = {"DEVICE-sb-62": {"label": "SB-62", "type": "device"},
+            "DEVICE-silver-box": {"label": "silver box SB-62", "type": "device"}}
+    claims = [{"claim_id": "CL-1", "text": "silver box SB-62 found", "entities": list(meta),
+               "source_ref": "page 1, chars 1-40", "source_file_id": "EV-0001"}]
+    decisions = [
+        {"entity_a": "DEVICE-sb-62", "entity_b": "DEVICE-silver-box", "decision": "same"},
+        {"entity_a": "DEVICE-sb-62", "entity_b": "DEVICE-removed", "decision": "different"},
+    ]
+    result = resolve_identities(meta, claims, {}, set(), decisions)
+    assert set(result.aliases) <= set(meta)

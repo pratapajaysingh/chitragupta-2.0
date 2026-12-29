@@ -1,6 +1,7 @@
 """Evidence router."""
 
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
+import json
 import sqlite3
 
 from ..auth import get_current_user, require_roles
@@ -16,7 +17,8 @@ from ..custody import (
     seal_file,
     verify_file,
 )
-from ..db import get_db
+from ..db import get_db, transaction
+from ..timeutil import utc_now_iso
 from ..models import EvidenceOut, UploadResult, VerifyResult
 from ..storage import UploadTooLargeError, save_upload_to_tmp
 from ..audit import write_audit
@@ -129,52 +131,42 @@ def list_evidence(
     ]
 
 
+def _remove_files(conn, case_id, user_id, file_id=None):
+    """Archive metadata in the event stream and keep the original bytes."""
+    with transaction(conn):
+        if not conn.execute("SELECT 1 FROM cases WHERE case_id=?", (case_id,)).fetchone():
+            raise HTTPException(404, "Case not found")
+        if file_id is None:
+            rows = conn.execute("""
+                SELECT * FROM evidence_files WHERE case_id=?
+                AND status IN ('quarantined', 'tampered', 'failed')
+            """, (case_id,)).fetchall()
+        else:
+            rows = conn.execute("SELECT * FROM evidence_files WHERE case_id=? AND file_id=?",
+                                (case_id, file_id)).fetchall()
+            if not rows:
+                raise HTTPException(404, f"Evidence {file_id} not found in case {case_id}")
+            if rows[0]["status"] == "pending":
+                raise HTTPException(409, "Evidence upload is still in progress")
+
+        for row in rows:
+            conn.execute("DELETE FROM evidence_files WHERE case_id=? AND file_id=?",
+                         (case_id, row["file_id"]))
+            write_audit(conn, user_id, "remove_evidence", "ok", row["file_id"], case_id,
+                        detail=f"evidence {row['file_id']} ({row['original_filename']}) removed from case", strict=True)
+            conn.execute("INSERT INTO events (created_at,event_type,payload_json) VALUES (?,?,?)",
+                         (utc_now_iso(), "FILE_REMOVED", json.dumps(dict(row))))
+        return [{"file_id": r["file_id"], "filename": r["original_filename"], "status": r["status"]}
+                for r in rows]
+
+
 @router.delete("/{case_id}/evidence-unused")
 def remove_unused_evidence(
     case_id: str,
     user: dict = Depends(require_roles("police", "forensic", "admin")),
     conn: sqlite3.Connection = Depends(get_db),
 ) -> dict:
-    """Purge unused/inactive evidence (tampered, quarantined, failed) from a case."""
-    case_row = conn.execute("SELECT case_id FROM cases WHERE case_id = ?", (case_id,)).fetchone()
-    if not case_row:
-        raise HTTPException(status_code=404, detail="Case not found")
-
-    rows = conn.execute(
-        """
-        SELECT file_id, original_filename, status
-        FROM evidence_files
-        WHERE case_id = ? AND status IN ('quarantined', 'tampered', 'failed')
-        """,
-        (case_id,),
-    ).fetchall()
-
-    removed_files = [
-        {"file_id": r["file_id"], "filename": r["original_filename"], "status": r["status"]}
-        for r in rows
-    ]
-
-    if removed_files:
-        conn.execute(
-            """
-            DELETE FROM evidence_files
-            WHERE case_id = ? AND status IN ('quarantined', 'tampered', 'failed')
-            """,
-            (case_id,),
-        )
-        conn.commit()
-
-        for f in removed_files:
-            write_audit(
-                conn=conn,
-                user_id=user["user_id"],
-                action="remove_evidence",
-                result="ok",
-                file_id=f["file_id"],
-                case_id=case_id,
-                detail=f"purged unused evidence {f['file_id']} ({f['filename']}) from case",
-            )
-
+    removed_files = _remove_files(conn, case_id, user["user_id"])
     return {
         "deleted_count": len(removed_files),
         "removed_files": removed_files,
@@ -190,31 +182,7 @@ def remove_evidence(
     conn: sqlite3.Connection = Depends(get_db),
 ) -> dict:
     """Remove a specific evidence file from a case."""
-    row = conn.execute(
-        "SELECT file_id, original_filename, stored_path FROM evidence_files WHERE case_id = ? AND file_id = ?",
-        (case_id, file_id),
-    ).fetchone()
-    if not row:
-        raise HTTPException(status_code=404, detail=f"Evidence {file_id} not found in case {case_id}")
-
-    filename = row["original_filename"]
-
-    conn.execute(
-        "DELETE FROM evidence_files WHERE case_id = ? AND file_id = ?",
-        (case_id, file_id),
-    )
-    conn.commit()
-
-    write_audit(
-        conn=conn,
-        user_id=user["user_id"],
-        action="remove_evidence",
-        result="ok",
-        file_id=file_id,
-        case_id=case_id,
-        detail=f"evidence {file_id} ({filename}) removed from case",
-    )
-
+    filename = _remove_files(conn, case_id, user["user_id"], file_id)[0]["filename"]
     return {
         "deleted": True,
         "file_id": file_id,

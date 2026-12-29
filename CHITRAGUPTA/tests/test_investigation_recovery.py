@@ -67,7 +67,7 @@ def test_duplicate_start_and_deadline(client, officer_headers, monkeypatch):
     assert status["status"] == "failed" and "deadline" in status["error_detail"]
 
 
-def test_resume_pdf(client, officer_headers, monkeypatch):
+def test_resume_pdf(client, officer_headers, judge_headers, monkeypatch):
     import os
     from pathlib import Path
     case = client.post("/cases", json={"name":"Recovery"}, headers=officer_headers).json()["case_id"]
@@ -127,8 +127,8 @@ def test_resume_pdf(client, officer_headers, monkeypatch):
     assert "PDF classification timeout after retry" in first["error_detail"]
     if os.getenv("REPLAY_PDF"):
         assert "Comparison timeout after retry" in first["error_detail"]
-    report = client.get(path + "/analysis/result", headers=officer_headers).json()
-    assert "PARTIAL ANALYSIS" in client.get(path + "/report/download", headers=officer_headers).text
+    report = client.get(path + "/analysis/result", headers=judge_headers).json()
+    assert "PARTIAL ANALYSIS" in client.get(path + "/report/download", headers=judge_headers).text
     assert report["analysis_status"] == "partial" and report["unverified"]
     offline = False
     completed = set(seen[:4])
@@ -136,7 +136,7 @@ def test_resume_pdf(client, officer_headers, monkeypatch):
     recovered = analyze()
     assert recovered["status"] == "completed", recovered["error_detail"]
     assert seen and completed.isdisjoint(seen)
-    updated = client.get(path + "/analysis/result", headers=officer_headers).json()
+    updated = client.get(path + "/analysis/result", headers=judge_headers).json()
     assert len(updated["all_claims"]) == len(report["all_claims"])
     if compared:
         compared.clear()
@@ -183,3 +183,21 @@ def test_both_models_down_then_recover(monkeypatch):
         assert calls == ["primary", "backup", "primary"]
 
     asyncio.run(asyncio.wait_for(exercise(), 3))
+
+
+def test_tampered_evidence_fails_with_integrity_message(test_db, monkeypatch):
+    from app.agents import coordinator
+    from app.custody import FileTamperedError
+    user_id = test_db.execute("SELECT user_id FROM users LIMIT 1").fetchone()[0]
+    case_id = "CASE-" + __import__("uuid").uuid4().hex[:8]
+    test_db.execute("INSERT INTO cases VALUES (?,?,?,?)", (case_id, "Tampered evidence", user_id, "2026-01-01"))
+    run_id = coordinator._create_run(test_db, case_id, user_id)
+    monkeypatch.setattr(coordinator, "_get_evidence_files", lambda *_: [{"file_id":"EV-0001", "file_type":"pdf"}])
+    async def tampered(*args):
+        raise FileTamperedError("hash_mismatch")
+    monkeypatch.setattr(coordinator, "run_extraction", tampered)
+    asyncio.run(coordinator._run_pipeline(case_id, run_id, user_id))
+    status = coordinator.get_analysis_status(case_id, run_id)
+    assert status["status"] == "failed"
+    assert "SHA-256 integrity check" in status["error_detail"]
+    assert "upload the original again" in status["error_detail"]

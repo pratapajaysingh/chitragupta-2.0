@@ -138,18 +138,29 @@ async def _extract_pdf(content: bytes, file_id: str) -> list[RawExtraction]:
         in_statement = False
         for match in re.finditer(r"\S[\s\S]*?(?:[.!?](?=\s|$)|(?=\n\s*\n)|\Z)", page_text):
             sentence = " ".join(match.group().split())
+            starts_line = match.start() == 0 or page_text[match.start() - 1] == "\n"
             if re.fullmatch(r"Page\s+\d+\s+of\s+\d+", sentence, re.I):
                 in_statement = False
+                speaker = ""
                 continue
             attribution = re.search(r"([A-Z][\w'-]+(?: [A-Z][\w'-]+){1,3}) states:", match.group().splitlines()[-1])
             if not attribution:
                 attribution = re.search(r"([A-Z][\w'-]+ [A-Z][\w'-]+) states:", sentence)
+            # PDF text extraction often places each paragraph on a new line.
+            # A speaker applies to their paragraph, not later narrative or testimony.
+            first_person_continuation = in_statement and bool(
+                re.match(r"(?:I|we|my|our)\b", sentence, re.I)
+            )
+            if starts_line and not attribution and not first_person_continuation:
+                in_statement = False
+                speaker = ""
             # A short unpunctuated full line is a heading: it ends the previous statement.
             offset = match.start()
             for line in match.group().splitlines(keepends=True)[:-1]:
-                starts_line = offset == 0 or page_text[offset - 1] == "\n"
-                if starts_line and 0 < len(line.strip()) < 60 and line.strip()[-1] not in ".!?:,":
+                line_starts = offset == 0 or page_text[offset - 1] == "\n"
+                if line_starts and 0 < len(line.strip()) < 60 and line.strip()[-1] not in ".!?:,":
                     in_statement = False
+                    speaker = ""
                 offset += len(line)
             if attribution:
                 speaker = attribution.group(1)
@@ -186,6 +197,12 @@ async def _extract_pdf(content: bytes, file_id: str) -> list[RawExtraction]:
     return extractions
 
 
+async def _vision_json(messages):
+    # Explicit model selection prevents a text-only fallback on timeouts.
+    model = os.getenv("VISION_MODEL", "").strip() or "qwen3.5:9b"
+    return await llm_client.chat_json(messages, temperature=0.1, model=model)
+
+
 async def _extract_image(content: bytes, file_id: str, file_type: str) -> list[RawExtraction]:
     """Extract text/entities from an image using LLM vision (base64 data URI)."""
     import base64
@@ -215,7 +232,7 @@ async def _extract_image(content: bytes, file_id: str, file_type: str) -> list[R
         }
     ]
     try:
-        data = await llm_client.chat_json(messages, temperature=0.1)
+        data = await _vision_json(messages)
         return [RawExtraction(
             file_id=file_id,
             source_ref="image",
@@ -344,7 +361,7 @@ async def _extract_video(content: bytes, file_id: str, file_type: str) -> list[R
             ]
             try:
                 data = await media_request(
-                    lambda: llm_client.chat_json(messages, temperature=0.1, model=os.getenv("VISION_MODEL", "qwen3.5:9b")),
+                    lambda: _vision_json(messages),
                     "VISION_TIMEOUT_SECONDS", os.getenv("LLM_TIMEOUT_SECONDS", "60"))
                 if not isinstance(data, dict) or not isinstance(data.get("text"), str) or not data["text"].strip():
                     raise ValueError("Vision model returned no observation")

@@ -12,6 +12,7 @@ from .checkpoints import note_files
 import hashlib
 import json
 import logging
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -25,7 +26,7 @@ from .timeline import expand_events
 logger = logging.getLogger(__name__)
 
 
-def _load_all_vault_data(case_id: str) -> dict:
+def _load_all_vault_data(case_id: str, case_state: dict | None = None) -> dict:
     """Load all notes for a case and categorize them."""
     writer = VaultWriter.get_writer()
     case_path = writer.root / case_id
@@ -40,6 +41,8 @@ def _load_all_vault_data(case_id: str) -> dict:
     }
 
     # Evidence
+    run_evidence_ids = (set(case_state["evidence_file_ids"])
+                        if case_state is not None and "evidence_file_ids" in case_state else None)
     evidence_dir = case_path / "evidence"
     if evidence_dir.exists():
         for md_file in sorted(evidence_dir.glob("*.md")):
@@ -48,7 +51,8 @@ def _load_all_vault_data(case_id: str) -> dict:
             try:
                 text = md_file.read_text(encoding="utf-8")
                 fm, _ = parse_note(text)
-                if fm.get("type") == "evidence":
+                if (fm.get("type") == "evidence" and
+                        (run_evidence_ids is None or fm.get("id") in run_evidence_ids)):
                     result["evidence"].append(fm)
             except Exception:
                 pass
@@ -143,6 +147,9 @@ def _render_report_dict(
     flags_explained = vault_data["flags_explained"]
     flags_pending = vault_data["flags_pending"]
     entities = vault_data["entities"]
+    document_case_ids = sorted({match.group(0).upper().replace(" ", "-") for claim in claims
+        for match in re.finditer(r"\bCASE[- ]\d+\b", str(claim.get("text") or ""), re.I)
+        if match.group(0).replace(" ", "-").upper() != case_id.upper()})
 
     report = {
         "report_type": "forensic_analysis_report",
@@ -151,6 +158,11 @@ def _render_report_dict(
         "created_by": case_meta.get("created_by", "unknown"),
         "case_created_at": case_meta.get("created_at", ""),
         "generated_at": generated_at,
+        "case_reference_warnings": [
+            f"Evidence text references {reference}, but this report is for workspace {case_id}. "
+            "Confirm the case assignment before relying on the report."
+            for reference in document_case_ids
+        ],
 
         # Section 1: Case Summary
         "case_summary": {
@@ -288,7 +300,7 @@ async def run_report_generation(case_id: str, case_state: dict | None = None) ->
     generated_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     case_meta = _get_case_meta(case_id)
-    vault_data = _load_all_vault_data(case_id)
+    vault_data = _load_all_vault_data(case_id, case_state)
     network_data = await run_network_analysis(case_id)
 
     report = _render_report_dict(case_id, case_meta, vault_data, network_data, generated_at)

@@ -151,6 +151,18 @@ def test_network_and_report_generation(test_env, test_db):
             "uploaded_by": "officer_17",
             "uploaded_at": "2026-10-30T10:00:00Z",
         })
+        writer.sync_evidence_note({
+            "case_id": case_id,
+            "file_id": "EV-0002",
+            "original_filename": "old-records.csv",
+            "file_type": "csv",
+            "size_bytes": 128,
+            "sha256": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+            "ledger_entry_no": 2,
+            "status": "verified",
+            "uploaded_by": "officer_17",
+            "uploaded_at": "2026-10-29T10:00:00Z",
+        })
 
         # Add 2 claims linking entities
         writer.write_claim(
@@ -160,7 +172,7 @@ def test_network_and_report_generation(test_env, test_db):
                 source_file_id="EV-0001",
                 source_ref="row 2",
                 claim_type="transaction",
-                text="Rahul transferred money to Amit",
+                text="Rahul transferred money to Amit; document reference CASE-024",
                 when="2026-10-30T10:00:00Z",
                 entities=(
                     EntityRef("person", "Rahul"),
@@ -169,12 +181,14 @@ def test_network_and_report_generation(test_env, test_db):
                 confidence=0.9,
             ),
         )
+        writer.upsert_entity(case_id, "person", "Old Witness", file_id="EV-0002")
 
         # Network analysis test
         net = await run_network_analysis(case_id)
         assert net["case_id"] == case_id
         assert len(net["nodes"]) >= 2
         assert len(net["edges"]) >= 1
+        assert "Old Witness" not in {node["label"] for node in net["nodes"]}
 
         # Insert case in DB for report metadata
         row = test_db.execute("SELECT user_id FROM users WHERE username = 'officer_17'").fetchone()
@@ -185,11 +199,13 @@ def test_network_and_report_generation(test_env, test_db):
         )
 
         # Report test
-        report = await run_report_generation(case_id)
+        report = await run_report_generation(case_id, {"evidence_file_ids": ["EV-0001"]})
         assert report["case_id"] == case_id
         assert "report_hash_sha256" in report
         assert report["case_summary"]["total_claims_extracted"] == 1
         assert report["case_summary"]["verified_files"] == 1
+        assert [item["file_id"] for item in report["evidence_inventory"]] == ["EV-0001"]
+        assert "CASE-024" in report["case_reference_warnings"][0]
 
     asyncio.run(_test())
 

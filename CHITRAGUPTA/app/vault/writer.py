@@ -77,7 +77,7 @@ class VaultWriter:
                 body.append(clean_text(fm[key]))
         if fm["type"] == "evidence":
             body.extend(["Status: " + fm["status"], "SHA-256: " + fm["sha256"], "Ledger entry: " + str(fm["ledger_entry"])])
-        warning = {"tampered": "[!danger] Tampered", "quarantined": "[!warning] Quarantined", "stale": "[!warning] Stale"}.get(fm.get("status"))
+        warning = {"removed": "[!warning] Removed", "tampered": "[!danger] Tampered", "quarantined": "[!warning] Quarantined", "stale": "[!warning] Stale"}.get(fm.get("status"))
         if warning:
             body.append("> " + warning)
         for key in ("entities", "claims", "evidence"):
@@ -96,7 +96,7 @@ class VaultWriter:
         row = dict(row)
         case, file = row["case_id"], naming.validate_file_id(row["file_id"])
         path = self._path(case, "evidence", file + ".md")
-        if row["status"] not in ("verified", "tampered", "quarantined", "failed"):
+        if row["status"] not in ("verified", "tampered", "quarantined", "failed", "removed"):
             raise ValueError("Invalid status")
         fm = dict(summary="", claims=[], entities=[])
         if path.exists():
