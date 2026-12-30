@@ -7,21 +7,22 @@ from datetime import datetime, timezone
 import sqlite3
 import urllib.request
 import urllib.error
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Path as FPath
 from fastapi.responses import PlainTextResponse
 
+from ..claim_semantics import claim_context, event_context
 from ..auth import get_current_user, require_roles
 from .. import flag_reviews
 from ..config import get_settings
 from ..case_metadata import display_name
 import re
 from ..agents.snapshot import notes, published
-from ..agents.report_integrity import InvalidReport
+from ..agents.report_integrity import InvalidReport, digest
 from ..agents.findings import effective_verdict
 from ..agents.timeline import approximate, event_label, expand_events
-from ..agents.findings import citation, cited_text, findings
+from ..agents.findings import OBJECTIVE_LABELS, citation, cited_text, findings, rank_leads, source_attribution
 from ..db import get_db
 from ..vault.notes import ReviewUnavailable
 from ..llm import model_health
@@ -326,7 +327,8 @@ def list_claims(
         claims.append({
             "claim_id": fm.get("claim_id"),
             "claim_type": fm.get("claim_type"),
-            "text": fm.get("text", "")[:300],
+            "text": fm.get("text", ""),
+            "context": claim_context(fm),
             "when": fm.get("when"),
             "source_file_id": fm.get("source_file_id"),
             "source_ref": fm.get("source_ref"),
@@ -457,6 +459,12 @@ def _display_time(when: str) -> str:
 
 
 def _format_lead(lead: dict) -> list[str]:
+    if lead.get("claim_ids"):
+        references = ", ".join(lead["claim_ids"])
+        lines = [f"  • {lead['entity_label']} [{references}]", f"    {lead['suggestion']}"]
+        if lead.get("feasibility") == "limited":
+            lines.append("    A cited source reports that some records are unavailable.")
+        return [*lines, ""]
     return [f"  • {lead.get('entity_label', 'Unknown')} ({lead.get('entity_type', 'entity')}) "
             f"— mentions: {lead.get('claim_count', 0)}, links: {lead.get('degree', 0)}",
             f"    {lead.get('suggestion', '')}", ""]
@@ -492,6 +500,7 @@ def get_timeline(
     report = report or {}
     claims = _load_claims(case_id, state=state)
     resolved = {c["claim_id"]: c.get("entities", []) for c in claims}
+    source_claims = {c["claim_id"]: c for c in claims}
     event_details = {}
 
     def add_event(cid, part: dict, source: str) -> None:
@@ -503,7 +512,10 @@ def get_timeline(
             events.append([("~" if approximate(part) else "") + _display_time(when), when, event_label(part), source,
                            cid in conflict_claim_ids])
             event_details[id(events[-1])] = {"claim_id": cid, "source_ref": part.get("source_ref"),
-                                             "text": text, "entities": resolved.get(cid, [])}
+                                             "text": text, "entities": resolved.get(cid, []),
+                                             "context": part.get("context") or (
+                                                 event_context(source_claims[cid], dict(part, approximate=approximate(part)))
+                                                 if cid in source_claims else None)}
 
     flags = notes(case_id, "flag", state)
     conflict_claim_ids = {f.get(field) for f in flags if effective_verdict(f) == "survived"
@@ -683,6 +695,7 @@ def list_flags(
             "claim_a": fm.get("claim_a"),
             "claim_b": fm.get("claim_b"),
             "description": fm.get("description", ""),
+            "assessment": fm.get("assessment"),
             "quotes": [sources.get(fm.get(field), {}) for field in ("claim_a", "claim_b")],
             "entities": list(dict.fromkeys(aliases.get(k,k) for k in fm.get("entities") or [])),
             "skeptic_verdict": fm.get("skeptic_verdict"),
@@ -745,6 +758,7 @@ async def get_graph(
 async def _load_report(
     case_id: str = FPath(..., pattern=r"^CASE-\d{3,}$"),
     run_id: Optional[str] = None,
+    objective: Literal["chronology", "identity", "evidence_recovery"] | None = None,
     user: dict = Depends(require_report_access),
     conn: sqlite3.Connection = Depends(get_db),
 ) -> tuple[str, dict]:
@@ -756,6 +770,12 @@ async def _load_report(
         raise HTTPException(409, "Analysis incomplete. No report has been published for this case.")
     try:
         report = await current_report(case_id, saved)
+        if objective:
+            original = report.get("original_report_hash", report["report_hash_sha256"])
+            report = dict(report, investigation_objective=objective, original_report_hash=original,
+                          investigation_leads=rank_leads(report["investigation_leads"], objective))
+            report.pop("report_hash_sha256")
+            report["report_hash_sha256"] = digest(report)
     except (ReviewUnavailable, InvalidReport):
         raise
     except Exception as exc:
@@ -792,6 +812,7 @@ async def download_report(
         f"  Case Name : {display_name(case_name)}",
         f"  Created By: {report['created_by']}",
         f"  Generated : {report['generated_at']}",
+        *[f"  Source reference: {ref}" for ref in report.get("external_source_references", [])],
         sep,
         "",
     ]
@@ -805,11 +826,15 @@ async def download_report(
         "SECTION 1 — CASE SUMMARY",
         "-" * 40,
         f"  Evidence files      : {s['total_evidence_files']}",
-        f"    Verified          : {s['verified_files']}",
+        f"    Integrity verified: {s['verified_files']}",
+        "  File integrity does not establish source authenticity or factual accuracy.",
         f"    Tampered          : {s['tampered_files']}",
         f"    Quarantined       : {s['quarantined_files']}",
         f"  Claims extracted    : {s['total_claims_extracted']}",
-        f"  Contradictions found: {s['total_contradictions_found']}",
+        f"    Incident assertions classified: {s.get('material_incident_claims', 0)}",
+        f"    Unclassified      : {s.get('unclassified_claims', s['total_claims_extracted'])}",
+        f"    Document metadata : {s.get('claim_categories', {}).get('document_metadata', 0)}",
+        f"  Candidate flags     : {s.get('candidate_flags', s['total_contradictions_found'])}",
         f"    Survived review   : {s['contradictions_survived']}",
         f"    Explained away    : {s['contradictions_explained']}",
         f"    Pending review    : {s['contradictions_pending_review']}",
@@ -817,10 +842,25 @@ async def download_report(
         "",
     ]
 
+    if coverage := s.get("comparison_coverage"):
+        lines += ["CLAIM COMPARISON COVERAGE", "-" * 40]
+        for key, label in (("written", "Written pairs"), ("written_media", "Written-to-media pairs")):
+            counts = coverage[key]
+            lines.append(f"  {label}: {counts['evaluated']} assessed, {counts['screened']} screened out, "
+                         f"{counts['unevaluated']} unevaluated ({counts['total']} total).")
+        for outcome, count in s["comparison_classifications"].items():
+            lines.append(f"    {outcome.replace('_', ' ').capitalize()}: {count}")
+        lines.append("")
+
     if report.get("case_reference_warnings"):
         lines += ["CASE REFERENCE CHECK", "-" * 40]
         lines.extend(f"  Warning: {warning}" for warning in report["case_reference_warnings"])
         lines.append("")
+
+    summary = report.get("findings") or findings(report)
+    lines += ["FINDINGS AND LIMITATIONS", "-" * 40, *summary["observations"],
+              "Source qualifications", *(summary["limitations"] or ["No explicit qualifications detected."]),
+              "Disputed observations do not establish identity or responsibility.", ""]
 
     # Section 2 — Evidence Inventory
     lines += ["SECTION 2 — EVIDENCE INVENTORY", "-" * 40]
@@ -839,11 +879,6 @@ async def download_report(
     def claim_line(cid):
         return cited_text(claims[cid]) if cid in claims else str(cid or "Reference unavailable")
 
-    summary = report.get("findings") or findings(report)
-    lines += ["FINDINGS AND LIMITATIONS", "-" * 40, *summary["observations"],
-              "Source qualifications", *(summary["limitations"] or ["No explicit qualifications detected."]),
-              "Disputed observations do not establish identity or responsibility.", ""]
-
     # Section 3 — Timeline
     lines += ["SECTION 3 — TIMELINE OF EVENTS", "-" * 40]
     if report["timeline"]:
@@ -851,8 +886,10 @@ async def download_report(
             lines += [
                 f"  [{'~' if approximate(ev) else ''}{_display_time(ev['when'])}] ({ev['claim_type']}) {event_label(ev)}",
                 f"    Source: {citation(ev)}" + (f"  Confidence: {ev['confidence']}" if ev.get("confidence") is not None else ""),
-                "",
             ]
+            if attribution := source_attribution(ev):
+                lines.append(f"    {attribution}")
+            lines.append("")
     else:
         lines += ["  (no timestamped events)", ""]
 
@@ -864,7 +901,7 @@ async def download_report(
                 f"  [{f['flag_id']}] {f['conflict_type']}",
                 f"    Claim A : {claim_line(f['claim_a'])}",
                 f"    Claim B : {claim_line(f['claim_b'])}",
-                f"    Details : {f['description'][:200]}",
+                f"    Details : {f['description']}",
                 f"    Verdict : {f.get('reviewer_decision') or f['skeptic_verdict']}",
                 "",
             ]
@@ -904,7 +941,10 @@ async def download_report(
     # Section 7 — Investigation Leads
     lines += ["SECTION 7 — INVESTIGATION LEADS", "-" * 40,
               "  Verification tasks address open questions. Activity counts do not establish guilt.", ""]
-    lines += [*summary["verification_tasks"], "", "Entity references ranked by activity"]
+    if objective := report.get("investigation_objective"):
+        lines.append(f"  Investigation objective: {OBJECTIVE_LABELS[objective]}")
+    if not report["investigation_leads"] or not report["investigation_leads"][0].get("claim_ids"):
+        lines += [*summary["verification_tasks"], ""]
     if report["investigation_leads"]:
         for lead in report["investigation_leads"]:
             lines += _format_lead(lead)
@@ -924,7 +964,12 @@ async def download_report(
         for warning in state.get("extraction_warnings", []):
             lines.append(f"  Warning: {warning['file_id']} {warning['source_ref']} {warning['message']}")
         lines.append("")
-    lines += ["CLAIM INDEX", "-" * 40, *(cited_text(c) for c in claims.values()), ""]
+    lines += ["CLAIM INDEX", "-" * 40]
+    for claim in claims.values():
+        lines.append(cited_text(claim))
+        if attribution := source_attribution(claim):
+            lines.append(f"    {attribution}")
+    lines.append("")
     if report.get("original_report_hash"):
         lines.append(f"Published analysis SHA-256: {report['original_report_hash']}")
     # Footer — tamper-evident hash

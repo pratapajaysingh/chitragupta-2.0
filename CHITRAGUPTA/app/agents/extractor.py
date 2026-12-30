@@ -38,6 +38,7 @@ class RawExtraction:
     text: str                # extracted text
     entities_raw: list[str] = field(default_factory=list)   # raw entity mentions
     timestamps: list[str] = field(default_factory=list)     # extracted timestamps
+    source_excerpt: str | None = None  # exact raw extracted page span, before normalization
 
 
 # ---------------------------------------------------------------------------
@@ -119,8 +120,8 @@ async def _extract_pdf(content: bytes, file_id: str) -> list[RawExtraction]:
     import io
     from pypdf import PdfReader
 
-    def note(ref: str, text: str) -> RawExtraction:
-        return RawExtraction(file_id=file_id, source_ref=ref, text=text)
+    def note(ref: str, text: str, excerpt: str | None = None) -> RawExtraction:
+        return RawExtraction(file_id=file_id, source_ref=ref, text=text, source_excerpt=excerpt)
 
     try:
         pages = [page.extract_text() or "" for page in PdfReader(io.BytesIO(content)).pages]
@@ -187,13 +188,14 @@ async def _extract_pdf(content: bytes, file_id: str) -> list[RawExtraction]:
                 observed = ""
             # Badge assignment and badge use are separate claims: a log does not show who held it.
             badge = _BADGE_ASSIGNMENT.search(sentence)
+            excerpt = page_text[start:match.end()]
             if badge and not in_statement:
                 extractions.append(note(ref + ", badge assignment",
-                    f"Badge {badge['badge']} is assigned to employee {badge['name']}."))
+                    f"Badge {badge['badge']} is assigned to employee {badge['name']}.", excerpt))
                 extractions.append(note(ref + ", badge use",
-                    sentence[:badge.start()] + f"badge {badge['badge']} " + sentence[badge.end():]))
+                    sentence[:badge.start()] + f"badge {badge['badge']} " + sentence[badge.end():], excerpt))
                 continue
-            extractions.append(note(ref, sentence))
+            extractions.append(note(ref, sentence, excerpt))
     return extractions
 
 
@@ -516,6 +518,7 @@ async def run_extraction(
             "extracted_text": e.text,
             "entities_json": json.dumps(e.entities_raw),
             "timestamps_json": json.dumps(e.timestamps),
+            "source_excerpt": e.source_excerpt,
         }
         for e in extractions
     ]

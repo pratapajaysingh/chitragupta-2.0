@@ -128,9 +128,10 @@ def _save_extractions(conn, extractions: list[dict]) -> list[dict]:
                 continue
             seen[key] = conn.execute(
                 """INSERT INTO extractions
-                   (run_id, file_id, source_ref, extracted_text, entities_json, timestamps_json, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                (*key, row.get("entities_json", "[]"), row.get("timestamps_json", "[]"), utc_now_iso())
+                   (run_id, file_id, source_ref, extracted_text, entities_json, timestamps_json, created_at, source_excerpt)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (*key, row.get("entities_json", "[]"), row.get("timestamps_json", "[]"), utc_now_iso(),
+                 row.get("source_excerpt"))
             ).lastrowid
     return duplicates
 
@@ -252,7 +253,7 @@ async def _run_pipeline(case_id: str, run_id: str, user_id: str) -> None:
                             detail=f"Run {run_id} · {', '.join(claim_ids)}", strict=True)
             flag_ids = await run_contradiction_check(case_id, run_id, case_state)
             case_state["flag_ids"] = flag_ids
-            logger.info("[run=%s] Found %d contradictions", run_id, len(flag_ids))
+            logger.info("[run=%s] Created %d candidate flags", run_id, len(flag_ids))
         except Exception as exc:
             logger.warning("[run=%s] Contradiction check error: %s", run_id, exc)
             raise

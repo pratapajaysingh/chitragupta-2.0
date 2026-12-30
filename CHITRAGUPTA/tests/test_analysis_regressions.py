@@ -99,7 +99,8 @@ def test_replay_report_audit_and_graph(client, test_db, officer_headers, judge_h
     person = "Pat" + token()
     clock = f"{rng.randrange(22):02}:{rng.randrange(60):02}"
     count = rng.randrange(2, 6)
-    row = f"23:59,{person} entered {place} at {clock}.\n"
+    action = "did not enter" if seed == 9 else "entered"
+    row = f"23:59,{person} {action} {place} at {clock}.\n"
     payload = ("recorded_at,statement\n" + row * count).encode()
     endpoint = f"/cases/{case}"
     res = client.post(endpoint+"/evidence", headers=officer_headers, files={"upload": (token()+".csv", payload)})
@@ -114,7 +115,8 @@ def test_replay_report_audit_and_graph(client, test_db, officer_headers, judge_h
         return rows
 
     async def classify(*args):
-        return dict(when="23:59", entities=[dict(type="person", value=person), dict(type="place", value=place)])
+        return dict(when="23:59", text=f"enter {place} at {clock}.",
+                    entities=[dict(type="person", value=person), dict(type="place", value=place)])
 
     async def no_conflict(*args, **kwargs):
         return {"conflict": False}
@@ -140,6 +142,9 @@ def test_replay_report_audit_and_graph(client, test_db, officer_headers, judge_h
         graph = client.get(endpoint+"/graph", headers=officer_headers).json()
         edge, = graph["edges"]
         assert edge["weight"] == count and set(edge["claims"]) == set(state["claim_ids"])
+        if seed == 9:
+            assert edge["evidence_level"] == "co_occurrence"
+        assert all(action in claim["text"] for claim in report["all_claims"])
         assert all(n["claim_count"] == count for n in graph["nodes"])
 
     audit = client.get(endpoint+"/audit", headers=officer_headers).json()["logs"]
@@ -225,3 +230,75 @@ def test_retry_keeps_distinct_content_and_positions(test_db):
     trace = coordinator._save_extractions(test_db, rows[::-1])
     assert len({x["retained_claim_id"] for x in trace}) == len(rows)
     assert test_db.execute("SELECT COUNT(*) FROM extractions WHERE run_id=?", (run,)).fetchone()[0] == len(rows)
+
+
+def test_validation_003_provenance_publication(client, test_db, officer_headers, judge_headers, monkeypatch):
+    """Exercise actual local PDF bytes through publication with a stub entity provider."""
+    import os
+    from pathlib import Path
+    from pypdf import PdfReader
+
+    directory = os.getenv("VALIDATION_PDFS")
+    if not directory:
+        pytest.skip("Set VALIDATION_PDFS to the evidence directory")
+    source = Path(directory) / "CASE-VALIDATION-003_EVIDENCE.pdf"
+    pages = [page.extract_text() for page in PdfReader(source).pages]
+    created = client.post("/cases", headers=officer_headers, json={"name": "Local provenance replay"})
+    assert created.status_code == 201
+    case = created.json()["case_id"]
+    endpoint = f"/cases/{case}"
+    uploaded = client.post(endpoint + "/evidence", headers=officer_headers,
+                           files={"upload": (source.name, source.read_bytes())})
+    assert uploaded.status_code == 201
+    file_id = uploaded.json()["file_id"]
+
+    async def provider(messages, **kwargs):
+        if "Classify independent evidence rows" in messages[0]["content"]:
+            payload = json.loads(messages[-1]["content"])
+            return {"items": [{"index": row["index"], "entities": []} for row in payload]}
+        if "Each key is an independent pair" in messages[0]["content"]:
+            return {key: False for key in json.loads(messages[-1]["content"])}
+        pytest.fail("Unexpected provider call during local replay")
+
+    monkeypatch.setattr(claims_builder.llm_client, "chat_json", provider)
+    user = test_db.execute("SELECT created_by FROM cases WHERE case_id=?", (case,)).fetchone()[0]
+    run = coordinator._create_run(test_db, case, user)
+    asyncio.run(coordinator._run_pipeline(case, run, user))
+    result = coordinator.get_analysis_result(case, run)
+    assert result["all_claims"]
+    by_id = {claim["claim_id"]: claim for claim in result["all_claims"]}
+    for claim in by_id.values():
+        context = claim["context"]
+        loc = context["source_location"]
+        assert context["source_excerpt"] == pages[loc["page"] - 1][loc["start"]:loc["end"]]
+        assert context["supplied_artifact_id"] == file_id
+
+    graph_response = client.get(endpoint + "/graph", headers=officer_headers)
+    assert graph_response.status_code == 200
+    graph = graph_response.json()
+    timeline_response = client.get(endpoint + "/timeline", headers=officer_headers)
+    assert timeline_response.status_code == 200
+    timeline = timeline_response.json()
+    report_response = client.get(endpoint + "/report", headers=judge_headers)
+    assert report_response.status_code == 200
+    report = report_response.json()
+    for event in graph["events"]:
+        assert event["context"]["source_excerpt"] == by_id[event["id"]]["context"]["source_excerpt"]
+    for event in report["timeline"]:
+        assert event["context"]["event_time"] == event["when"]
+    assert {event["claim_id"] for event in graph["timeline_events"]} == {
+        event["claim_id"] for event in report["timeline"]}
+    from app.agents.report_integrity import verify
+    focused = client.get(endpoint + "/report?objective=identity", headers=judge_headers).json()
+    verify(focused, case, run)
+    assert focused["investigation_objective"] == "identity"
+    assert focused["original_report_hash"] == result["report_hash_sha256"]
+    assert report["case_summary"]["candidate_flags"] >= report["case_summary"]["contradictions_survived"]
+    text = client.get(endpoint + "/report/download", headers=judge_headers).text
+    assert "Integrity verified" in text
+    if artifact_path := os.getenv("CHITRAGUPTA_QA_ARTIFACTS"):
+        output = Path(artifact_path)
+        output.mkdir(parents=True, exist_ok=True)
+        for name, data in (("graph", graph), ("timeline", timeline), ("report", report)):
+            (output / f"{name}.json").write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        (output / "report.txt").write_text(text, encoding="utf-8")

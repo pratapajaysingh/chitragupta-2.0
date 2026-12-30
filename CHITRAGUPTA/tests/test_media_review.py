@@ -43,6 +43,12 @@ def test_witness_audio_and_fir_video_investigation_and_review(test_db, monkeypat
     monkeypatch.setattr(media_review.llm,"chat_json",model)
     state["flag_ids"] = asyncio.run(contradiction.run_contradiction_check(case,run,state))
     assert len(state["flag_ids"]) == 2
+    assert state["comparison_coverage"]["written_media"] == {
+        "total": 6, "evaluated": 2, "screened": 4, "unevaluated": 0,
+        "screened_reasons": {"different_artifact": 3, "outside_playback_window": 1},
+        "assessment_methods": {"media_rule": 2},
+    }
+    assert {a["classification"] for a in state["pair_assessments"]} == {"apparent_conflict"}
     verdicts = asyncio.run(skeptic.run_skeptic_review(case,state))
     assert set(verdicts.values()) == {"explained_away","survived"}
     stored = {}
@@ -52,9 +58,64 @@ def test_witness_audio_and_fir_video_investigation_and_review(test_db, monkeypat
     assert stored == {("CL-0003","CL-0001"):"explained_away",("CL-0004","CL-0002"):"survived"}
 
 
+def test_media_assessments_validate_quotes_and_distinguish_missing_results(monkeypatch):
+    document = dict(claim_id="CL-0001", source_file_id="EV-0001", source_ref="page 1",
+                    text="Near 600 ms, I saw two people in the aisle.")
+    media = [
+        dict(claim_id=f"CL-{i:04}", source_file_id="EV-0002", text=f"{i} people visible",
+             event_type="visual_observation", source=dict(modality="video", start_ms=600, frame_index=i))
+        for i in range(2, 7)
+    ]
+    response = [
+        dict(media_id=frame["claim_id"], written_quote="two people", media_quote=frame["text"],
+             anchor_quote="600 ms", explanation="Counts concern the same reported time.",
+             classification="direct_contradiction", conditions="The aisle must be the same.",
+             resolution="Compare camera placement.")
+        for frame in media[:4]
+    ]
+    response[0]["classification"] = "compatible"
+    response[1]["media_quote"] = "invented observation"
+    response.append(dict(response[2]))  # Duplicate item leaves that pair unresolved.
+
+    async def model(*args, **kwargs):
+        return {"assessments": response}
+
+    monkeypatch.setattr(media_review.llm, "chat_json", model)
+    assessed, unavailable = [], []
+    flags = asyncio.run(media_review.compare_written_claim(document, media, unavailable, assessments=assessed))
+    assert unavailable == [document["claim_id"]]
+    assert [(item["claim_b"], item["classification"]) for item in assessed] == [
+        ("CL-0002", "compatible"), ("CL-0005", "apparent_conflict"),
+    ]
+    flag, = flags
+    assert flag["claim_b"] == "CL-0005"
+    assert flag["assessment"]["conditions"] == (
+        "The aisle must be the same. Review the cited segment to verify the automated observation.")
+
+
 def test_missing_reviewer_leaves_media_pending(monkeypatch):
     async def offline(*args, **kwargs):
         raise skeptic.llm_client.LLMNotConfiguredError()
     monkeypatch.setattr(skeptic.llm_client,"chat_json",offline)
     monkeypatch.setattr(skeptic,"_load_claim_text",lambda *args:"test claim")
     assert asyncio.run(skeptic._review_flag("CASE-001",{"flag_id":"FLAG-0001"},{"confidence":.81})) == "pending"
+
+
+def test_open_media_question_is_a_pending_verification_flag(monkeypatch):
+    document = dict(claim_id="CL-0001", source_file_id="EV-0001", source_ref="page 1",
+                    text="I could not tell who entered the aisle at 600 ms.")
+    frame = dict(claim_id="CL-0002", source_file_id="EV-0002", text="A person enters the aisle",
+                 event_type="visual_observation", source=dict(modality="video", start_ms=600, frame_index=2))
+
+    async def model(*args, **kwargs):
+        return {"assessments": [dict(media_id=frame["claim_id"], written_quote="who entered the aisle",
+                                     media_quote=frame["text"], anchor_quote="the aisle at 600 ms",
+                                     explanation="Identity is unresolved.", classification="open_verification_question",
+                                     conditions="", resolution="Compare a better angle.")]}
+
+    monkeypatch.setattr(media_review.llm, "chat_json", model)
+    flag, = asyncio.run(media_review.compare_written_claim(document, [frame], []))
+    assert flag["conflict_type"] == "needs_verification"
+    flag["flag_id"] = "FLAG-0001"
+    monkeypatch.setattr(skeptic, "_load_claim_text", lambda *args: "original claim")
+    assert asyncio.run(skeptic._review_flag("CASE-001", flag, frame)) == "pending"

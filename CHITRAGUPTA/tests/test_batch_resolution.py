@@ -1,5 +1,6 @@
 import asyncio
 import json
+from collections import Counter
 
 from app.agents import contradiction, identity, timeline, network
 
@@ -170,3 +171,58 @@ def test_adjacent_pages_same_witness():
     assert contradiction._check_possession_conflict(rows[0],denial)
     denial["text"]=denial["text"].replace("west","east")
     assert not contradiction._check_possession_conflict(rows[0],denial)
+
+
+def test_structured_assessments_keep_questions_out_of_direct_conflicts(monkeypatch):
+    a = dict(claim_id="CL-0001", text="The north lift stopped at 09:16.")
+    b = dict(claim_id="CL-0002", text="The lift ran at 09:16.")
+    rows = [
+        dict(classification="direct_contradiction", description="Opposing operating states.",
+             conditions="Both sources must refer to the north lift.",
+             resolution="If available, compare equipment identifiers in maintenance records.",
+             quote_a=a["text"], quote_b=b["text"]),
+        dict(classification="compatible", description="These may describe different lifts.",
+             conditions="", resolution="", quote_a=a["text"], quote_b=b["text"]),
+    ]
+
+    async def respond(*args, **kwargs):
+        return {"P0": rows[0], "P1": rows[1]}
+
+    monkeypatch.setattr(contradiction.llm_client, "chat_json", respond)
+    assessments = []
+    flags = asyncio.run(contradiction._compare_batches([
+        (a, b), (dict(a, claim_id="CL-0003"), b)], {}, assessments))
+    assert [row["classification"] for row in assessments] == ["apparent_conflict", "compatible"]
+    assert assessments[0]["claim_b"] == b["claim_id"]
+    assert len(flags) == 1 and flags[0]["conflict_type"] == "needs_verification"
+
+
+def test_legacy_pair_payload_cannot_create_a_direct_flag():
+    a = dict(claim_id="A", text="The service was running.")
+    b = dict(claim_id="B", text="The service was unavailable.")
+    legacy = dict(quote_a=a["text"], quote_b=b["text"], description="Possibly different states.")
+    assert contradiction._assess_pair(a, b, dict(legacy, conflict=False))["flag"] is None
+    decision = contradiction._assess_pair(a, b, dict(legacy, conflict=True))
+    assert decision["assessment"]["classification"] == "apparent_conflict"
+    assert decision["flag"]["conflict_type"] == "needs_verification"
+
+
+def test_comparison_limit_counts_unprocessed_pairs_and_legacy_responses(monkeypatch):
+    pairs = [(dict(claim_id=f"A{i}", text="The bag was there."),
+              dict(claim_id="B", text="The bag was seen.")) for i in range(104)]
+    received = 0
+
+    async def respond(messages, **kwargs):
+        nonlocal received
+        payload = json.loads(messages[1]["content"])
+        received += len(payload)
+        return dict.fromkeys(payload, False)
+
+    monkeypatch.setattr(contradiction.llm_client, "chat_json", respond)
+    state, assessed, deferred = {}, [], Counter()
+    assert not asyncio.run(contradiction._compare_batches(pairs, state, assessed, deferred=deferred))
+    assert received == len(assessed) == 100
+    assert deferred["pair_limit"] == 4
+    assert state["analysis_errors"] == ["Comparison limit reached. Resume for remaining pairs"]
+    coverage = contradiction.comparison_coverage(len(pairs), {}, assessed)
+    assert (coverage["evaluated"], coverage["unevaluated"]) == (0, 104)

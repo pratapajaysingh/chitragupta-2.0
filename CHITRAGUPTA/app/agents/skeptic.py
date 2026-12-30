@@ -120,6 +120,9 @@ async def _review_flag(case_id: str, flag: dict, media=None) -> str:
     claim_a_text = _load_claim_text(case_id, claim_a_id)
     claim_b_text = _load_claim_text(case_id, claim_b_id)
 
+    if conflict_type == "needs_verification":
+        flag["skeptic_reasoning"] = description + " Verify the event and timing against the original sources."
+        return "pending"
     if media is None:
         claims = _case_claims(case_id)
         by_id = {c.get("claim_id"): c for c in claims}
@@ -129,7 +132,7 @@ async def _review_flag(case_id: str, flag: dict, media=None) -> str:
             if reason:
                 flag["skeptic_reasoning"] = reason
                 return "explained_away"
-        if conflict_type == "needs_verification" or "Travel feasibility unknown." in description:
+        if "Travel feasibility unknown." in description:
             flag["skeptic_reasoning"] = description + " Verify the event and timing against the original sources."
             return "pending"
         if conflict_type in {"departure","possession","semantic"} and any(not q or q.startswith(("[Claim ", "[Could not read")) for q in (claim_a_text, claim_b_text)):

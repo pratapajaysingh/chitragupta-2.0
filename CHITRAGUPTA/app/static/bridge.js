@@ -424,7 +424,7 @@
                                     ? 'text-rose-400 bg-rose-950/40 border border-rose-800/40'
                                     : 'text-amber-400 bg-amber-950/40 border border-amber-800/40');
                             return `
-                                <li class="flex items-center justify-between gap-4 py-3 border-b border-[#2a2a2a] hover:bg-[#151515] px-2 rounded">
+                                <li data-evidence-id="${/^EV-\d+$/.test(f.file_id) ? f.file_id : ''}" tabindex="-1" class="flex items-center justify-between gap-4 py-3 border-b border-[#2a2a2a] hover:bg-[#151515] px-2 rounded">
                                     <div class="flex items-center space-x-3 truncate">
                                         <span class="mono text-emerald-400 font-bold bg-emerald-950/50 px-1.5 py-0.5 rounded border border-emerald-900/40">${f.file_id}</span>
                                         <div class="truncate">
@@ -735,7 +735,11 @@
                                     <time class="mono text-emerald-400 font-bold">${mode === 'utc' ? String(e[0]).replace(' (timezone unknown)', '') : e[1]}</time>
                                     <div class="text-sm font-semibold text-white mt-0.5">${String(e[2]).replaceAll('&','&amp;').replaceAll('<','&lt;')}</div>
                                     <div class="text-xs text-slate-400">Source: <span class="text-blue-400">${e[3]}</span></div>
-                                    ${data.event_sources?.[i] ? '<details><summary>Source quote</summary>'+['claim_id','source_ref','text','entities'].map(k=>data.event_sources[i][k]).filter(Boolean).join(' - ').replaceAll('&','&amp;').replaceAll('<','&lt;')+'</details>' : ''}
+                                    ${data.event_sources?.[i] ? '<details><summary>Evidence details</summary>'+graphText([
+                                        data.event_sources[i].claim_id, data.event_sources[i].source_ref,
+                                        data.event_sources[i].context?.source_excerpt || data.event_sources[i].text,
+                                        data.event_sources[i].context?.source_excerpt_basis
+                                    ].filter(Boolean).join(' · '))+'</details>' : ''}
                                 </div>
                             `).join('');
                             if (data.untimed_context?.length) {
@@ -811,6 +815,8 @@
                                 </span>
                             </div>
                             <p class="text-xs text-slate-300 mb-2">${safe(f.description)}</p>
+                            ${f.assessment?.conditions ? `<p class="text-xs text-slate-300">Conditions: ${safe(f.assessment.conditions)}</p>` : ''}
+                            ${f.assessment?.resolution ? `<p class="text-xs text-slate-300">Potential evidence: ${safe(f.assessment.resolution)}</p>` : ''}
                             ${(f.quotes || []).map(q => `<blockquote class="text-xs mb-2 whitespace-pre-wrap break-words">${safe([q.claim_id,q.source_file_id,q.source_ref,q.when,q.entities].filter(Boolean).join(' · '))}<br>${safe(q.text || 'Source unavailable')}</blockquote>`).join('')}
                             <details class="text-xs border-t border-[#2a2a2a] pt-2 mt-2" open>
                                 <summary class="text-blue-400 font-bold cursor-pointer">Skeptic Agent Reasoning</summary>
@@ -917,9 +923,14 @@
         const layerVisible = (level, includeWeak) => includeWeak || level !== 'co_occurrence';
 
         function visibleGraph(nodes, edges, options) {
-            const all = nodes.filter(n => options.claims || n.type !== 'claim');
+            const all = nodes.filter(n => {
+                if (n.type === 'claim') return options.claims && (!options.review || n.review_statuses?.includes(options.review));
+                if (n.type === 'event') return options.events;
+                return !options.entityType || n.type === options.entityType;
+            });
             const adjacency = new Map(all.map(n => [n.id, new Set()]));
-            const eligible = edges.filter(e => layerVisible(e.evidence_level, options.weak));
+            const eligible = edges.filter(e => layerVisible(e.evidence_level, options.weak)
+                && (!options.review || !e.review_status || e.review_status === options.review));
             for (const e of eligible) {
                 if (!adjacency.has(e.source) || !adjacency.has(e.target)) continue;
                 adjacency.get(e.source).add(e.target);
@@ -1071,6 +1082,7 @@
             window._currentGraphNodes = graph.nodes;
             window._currentGraphEdges = graph.edges;
             window._graphEvents = graph.nodes.length ? graph.events || [] : [];
+            window._graphTimeline = graph.nodes.length ? graph.timeline_events || [] : [];
             window.applyGraphJSON?.(graph);
         }
 
@@ -1083,7 +1095,8 @@
                 if (path !== reviewRoute('graph')) return;
                 if (caseId !== activeCaseId) return;
                 if (await showReviewUnavailable(res, 'graph-side-panel', 'graph', path)) {
-                    for (const id of ['graph-group','graph-focus','graph-scale','show-claims','show-cooccurrence']) {
+                    for (const id of ['graph-group','graph-focus','graph-scale','show-claims','show-cooccurrence',
+                                      'graph-entity-type','graph-claim-review','show-events']) {
                         const control = document.getElementById(id);
                         if (control) control.onchange = null;
                     }
@@ -1113,17 +1126,52 @@
                         const toggle = document.getElementById('show-cooccurrence');
                         const group = document.getElementById('graph-group');
                         const scale = document.getElementById('graph-scale');
+                        const eventToggle = document.getElementById('show-events');
+                        const entityType = document.getElementById('graph-entity-type');
+                        const review = document.getElementById('graph-claim-review');
+                        const timeline = graph.timeline_events || [];
+                        const eventNodes = timeline.map(event => ({
+                            id: event.id, type: 'event', label: event.when + ' · ' + event.claim_id,
+                            description: event.event_status === 'scheduled' ? 'Scheduled' : '',
+                        }));
+                        const eventEdges = timeline.flatMap(event => event.entities.map(entity => ({
+                            source: event.id, target: entity, relation: 'mentions',
+                            evidence_level: 'explicit_relation', claims: [event.claim_id],
+                        })));
+                        if (entityType) {
+                            const selected = entityType.value;
+                            const types = [...new Set(sourceNodes.map(node => node.type)
+                                .filter(type => type && type !== 'claim' && type !== 'event'))].sort();
+                            entityType.replaceChildren(new Option('All types', ''),
+                                ...types.map(type => new Option(type.replaceAll('_', ' '), type)));
+                            entityType.value = types.includes(selected) ? selected : '';
+                        }
                         function redraw() {
                             if (path !== reviewRoute('graph')) return;
-                            const view = visibleGraph(sourceNodes, sourceEdges, {
-                                claims: !claims || claims.checked, weak: toggle.checked,
+                            const showEvents = !!eventToggle?.checked;
+                            const view = visibleGraph(showEvents ? sourceNodes.concat(eventNodes) : sourceNodes,
+                                showEvents ? sourceEdges.concat(eventEdges) : sourceEdges, {
+                                claims: !claims || claims.checked, weak: toggle.checked, events: showEvents,
+                                entityType: entityType?.value, review: review?.value,
                                 group: group?.value, focus: focus.value
                             });
                             updateSelectors(view, group, focus);
                             graph.nodes = view.nodes;
                             graph.edges = view.edges;
                             const summary = document.getElementById('graph-summary');
-                            if (summary) summary.textContent = graph.nodes.length + ' nodes · ' + graph.edges.length + ' links';
+                            if (summary) {
+                                const shownClaims = graph.nodes.filter(node => node.type === 'claim').length;
+                                const shownEvents = graph.nodes.filter(node => node.type === 'event').length;
+                                const counts = graph.summary;
+                                summary.textContent = [
+                                    (graph.nodes.length - shownClaims - shownEvents) + ' shown entities',
+                                    shownClaims + ' shown dispute claims',
+                                    showEvents ? shownEvents + ' shown events' : '',
+                                    graph.edges.length + ' links',
+                                    counts && counts.total_timeline_events + ' timeline entries',
+                                    counts && counts.total_claims + ' extracted claims',
+                                ].filter(Boolean).join(' · ');
+                            }
                             syncGraph(graph);
                             const svg = document.getElementById('network-svg');
                             if (!graph.nodes.length) {
@@ -1145,6 +1193,13 @@
                             redraw();
                         };
                         if (scale) scale.onchange = redraw;
+                        for (const filter of [entityType, review, eventToggle]) {
+                            if (filter) filter.onchange = () => {
+                                if (group) group.value = '';
+                                focus.value = '';
+                                redraw();
+                            };
+                        }
                         toggle.onchange = redraw;
                         focus.onchange = redraw;
                         if (claims) claims.onchange = () => {
@@ -1195,13 +1250,40 @@
             if (panel) {
                 const names = new Map(window._currentGraphNodes.map(node => [node.id, node.label]));
                 const links = window._currentGraphEdges.filter(e => e.source === n.id || e.target === n.id);
-                const events = (window._graphEvents || []).filter(e => e.entities.includes(n.id) || 'CLAIM-' + e.id === n.id);
+                const events = n.type === 'event'
+                    ? (window._graphTimeline || []).filter(e => e.id === n.id)
+                    : (window._graphEvents || []).filter(e => e.entities.includes(n.id) || 'CLAIM-' + e.id === n.id);
                 const details = links.filter(e => e.evidence_level !== 'co_occurrence').map(e =>
-                    [names.get(e.source), String(e.relation).replaceAll('_', ' '), names.get(e.target), (e.claims || []).join(', ')].join(' · '));
+                    [names.get(e.source), String(e.relation).replaceAll('_', ' '), names.get(e.target),
+                     e.rationale, e.assessment?.conditions, e.assessment?.resolution,
+                     ...(e.rationale ? e.quotes || [] : []).map(q => [q.claim_id, q.source_file_id, q.source_ref, q.when,
+                         q.context?.source_excerpt || q.text, q.context?.source_excerpt_basis,
+                         ...(q.context?.qualifiers || [])].filter(Boolean).join(' | '))
+                    ].filter(Boolean).join(' · '));
                 panel.style.whiteSpace = 'pre-wrap';
                 panel.style.overflowWrap = 'anywhere';
                 panel.textContent = [n.label + ' · ' + n.type, n.description, ...details, ...events.map(e =>
-                    [e.id, e.source_file_id, e.source_ref, e.text].filter(Boolean).join(' | '))].filter(Boolean).join('\n\n');
+                    [e.claim_id || e.id, e.source_file_id, e.source_ref, e.text,
+                     'Status: ' + (e.context?.epistemic_status || 'unverified_assertion'),
+                     ...(e.context?.qualifiers || []),
+                     e.context?.underlying_source ? 'Described source: ' + e.context.underlying_source : '',
+                     e.context?.source_excerpt ? 'Source excerpt: ' + e.context.source_excerpt : '',
+                     (e.context?.source_excerpt ? 'Extracted page text' : e.context?.extraction_text_basis)].filter(Boolean).join(' | '))].filter(Boolean).join('\n\n');
+                for (const file of new Set(events.map(e => e.source_file_id).filter(id => /^EV-\d+$/.test(id)))) {
+                    const control = document.createElement('button');
+                    control.className = 'btn-custom b text-xs m-1';
+                    control.textContent = 'Open evidence ' + file;
+                    control.onclick = async () => {
+                        const selectedCase = activeCaseId;
+                        window.switchNavTab('ev');
+                        await loadEvidence();
+                        if (selectedCase !== activeCaseId) return;
+                        const row = document.querySelector('[data-evidence-id="' + file + '"]');
+                        row?.scrollIntoView({block: 'nearest'});
+                        row?.focus();
+                    };
+                    panel.append(control);
+                }
             }
         };
 
@@ -1236,6 +1318,16 @@
             return ['prosecutor', 'judge', 'admin'].includes(sessionStorage.getItem('chitragupta_role'));
         }
 
+        let reportObjective = '';
+        const reportRoute = kind => {
+            const path = reviewRoute(kind);
+            return reportObjective ? path + (path.includes('?') ? '&' : '?') + 'objective=' + reportObjective : path;
+        };
+        window.setReportObjective = value => {
+            reportObjective = ['chronology', 'identity', 'evidence_recovery'].includes(value) ? value : '';
+            loadReport();
+        };
+
         async function loadReport() {
             const msgEl = document.getElementById('report-status-msg');
             if (!canReadReport()) {
@@ -1250,20 +1342,20 @@
 
             let report = null;
             let error = 'Report unavailable. Check the investigation status and retry.';
-            const path = reviewRoute('report');
+            const path = reportRoute('report');
             try {
                 const res = await apiFetch(path);
-                if (path !== reviewRoute('report')) return;
+                if (path !== reportRoute('report')) return;
                 if (res.status === 409 || res.status === 503) error = (await res.json()).detail || error;
                 if (res.ok) {
                     report = await res.json();
-                    if (path !== reviewRoute('report')) return;
+                    if (path !== reportRoute('report')) return;
                 }
             } catch (e) {
                 console.warn("[Chitragupta Bridge] Failed to load JSON report:", e);
             }
 
-            if (path !== reviewRoute('report')) return;
+            if (path !== reportRoute('report')) return;
             if (msgEl) msgEl.textContent = "";
 
             if (!report) {
@@ -1280,9 +1372,9 @@
                 const cs = report.case_summary;
                 dialogList.innerHTML = `
                     ${report.analysis_status === 'partial' ? '<li class="text-amber-400">Partial report · Incomplete checks remain unverified</li>' : ''}
-                    <li><b>${cs.total_evidence_files || 0}</b> files sealed: <b>${cs.verified_files || 0}</b> verified, <b>${cs.tampered_files || 0}</b> tampered, <b>${cs.quarantined_files || 0}</b> quarantined</li>
+                    <li><b>${cs.total_evidence_files || 0}</b> files: <b>${cs.verified_files || 0}</b> integrity verified, <b>${cs.tampered_files || 0}</b> tampered, <b>${cs.quarantined_files || 0}</b> quarantined. Integrity does not establish factual accuracy.</li>
                     <li><b>${cs.total_claims_extracted || 0}</b> extracted timeline claims</li>
-                    <li><b>${cs.total_contradictions_found || 0}</b> contradiction flags: <span class="font-bold text-rose-600">${cs.contradictions_survived || 0} survived review</span>, <span class="font-bold text-slate-600">${cs.contradictions_explained || 0} explained away</span></li>
+                    <li><b>${cs.candidate_flags ?? cs.total_contradictions_found ?? 0}</b> candidate flags: <span class="font-bold text-rose-600">${cs.contradictions_survived || 0} survived review</span>, <span class="font-bold text-slate-600">${cs.contradictions_explained || 0} explained away</span></li>
                     <li>Entity Network: <b>${cs.total_entities_identified || 0}</b> entities cross-referenced</li>
                     <li class="mono text-[11px] text-emerald-600 font-bold">SHA-256 Seal: ${(report.report_hash_sha256 || '').slice(0, 24)}…</li>
                 `;
@@ -1314,6 +1406,13 @@
             const dismissed = report.contradictions_dismissed || [];
             const leads = report.investigation_leads || [];
             const eg = report.entity_graph_summary || {};
+            const coverage = s.comparison_coverage;
+            const coverageRows = coverage ? [
+                ['Written pairs', coverage.written],
+                ['Written-to-media pairs', coverage.written_media],
+            ].map(([label, counts]) =>
+                `<li>${label} · ${Number(counts.evaluated)} assessed · ${Number(counts.screened)} screened out · ${Number(counts.unevaluated)} unevaluated</li>`
+            ).join('') : '';
 
             const evidenceRows = evidence.map(e => `
                 <tr class="border-b border-[#222]">
@@ -1321,7 +1420,7 @@
                     <td class="p-3 text-slate-200 font-medium">${graphText(e.filename || '-')}</td>
                     <td class="p-3">
                         <span class="badge-custom ${e.status === 'verified' ? 'ok' : 'err'} text-[10px] uppercase font-bold">
-                            ${graphText(e.status || 'unknown')}
+                            ${graphText(e.status === 'verified' ? 'Integrity verified' : e.status || 'unknown')}
                         </span>
                     </td>
                     <td class="p-3 mono text-slate-400 text-xs truncate max-w-[150px]" title="${e.sha256 || ''}">
@@ -1349,7 +1448,7 @@
             const evidenceNotes = [
                 ['Reported observations', report.findings?.observations],
                 ['Source limitations', report.findings?.limitations],
-                ['Verification tasks', report.findings?.verification_tasks],
+                ['Verification tasks', leads.some(l => l.claim_ids?.length) ? [] : report.findings?.verification_tasks],
                 ['Playback overlap only', report.media_alignment?.map(m =>
                     [m.file_id, m.audio, m.frames.join(', ')].join(' · '))]
             ].filter(([,items]) => items?.length).map(([title,items]) =>
@@ -1358,7 +1457,10 @@
             const timelineRows = timeline.map(t => `
                 <tr class="border-b border-[#222]">
                     <td class="p-2.5 mono text-xs text-emerald-400 font-bold">${t.approximate ? '≈ ' : ''}${graphText(t.when || '-')}</td>
-                    <td class="p-2.5 text-xs text-slate-200">${graphText(t.text || '-')}<small class="block text-slate-400">${graphText([t.claim_id, t.source_ref].filter(Boolean).join(' · '))}</small></td>
+                    <td class="p-2.5 text-xs text-slate-200">${graphText(t.text || '-')}
+                        <small class="block text-slate-400">${graphText([t.claim_id, t.source_file_id, t.source_ref].filter(Boolean).join(' · '))}</small>
+                        ${t.context?.underlying_source ? `<small class="block text-slate-400">Source described in artifact: ${graphText(t.context.underlying_source)}</small>` : ''}
+                    </td>
                     <td class="p-2.5 mono text-xs text-slate-400">${graphText(t.source_file_id || '-')}</td>
                     <td class="p-2.5 mono text-xs text-blue-400">${t.confidence ? (t.confidence * 100).toFixed(0) + '%' : '-'}</td>
                 </tr>
@@ -1371,7 +1473,7 @@
                         <span class="badge-custom text-[10px] bg-blue-900/40 text-blue-300 uppercase">${graphText(l.entity_type || 'entity')}</span>
                     </div>
                     <p class="text-xs text-slate-300 leading-relaxed">${graphText(l.suggestion || 'Review entity records.')}</p>
-                    <div class="text-[10px] mono text-amber-400 mt-1.5">Suspiciousness: ${((l.suspiciousness_score || 0) * 100).toFixed(0)}%</div>
+                    <div class="text-[10px] mono text-amber-400 mt-1.5">${graphText([l.priority && l.priority + ' priority', l.feasibility === 'limited' ? 'Some cited records unavailable' : '', ...(l.claim_ids || [])].filter(Boolean).join(' · '))}</div>
                 </div>
             `).join('');
 
@@ -1404,15 +1506,15 @@
                     <div class="card p-4 bg-[#121212] border border-[#2a2a2a]">
                         <div class="text-xs text-slate-400 uppercase font-bold tracking-wide">Evidence Sealed</div>
                         <div class="text-2xl font-black text-white mt-1">${s.total_evidence_files ?? evidence.length}</div>
-                        <div class="text-[11px] mono text-emerald-400 mt-1">${s.verified_files ?? evidence.length} Verified · ${s.tampered_files ?? 0} Tampered</div>
+                        <div class="text-[11px] mono text-emerald-400 mt-1">${s.verified_files ?? 0} Integrity verified · ${s.tampered_files ?? 0} Tampered</div>
                     </div>
                     <div class="card p-4 bg-[#121212] border border-[#2a2a2a]">
                         <div class="text-xs text-slate-400 uppercase font-bold tracking-wide">Extracted Claims</div>
                         <div class="text-2xl font-black text-blue-400 mt-1">${s.total_claims_extracted ?? timeline.length}</div>
-                        <div class="text-[11px] mono text-slate-400 mt-1">${timeline.length} timestamped entries</div>
+                        <div class="text-[11px] mono text-slate-400 mt-1">${timeline.length} timestamped entries · ${s.material_incident_claims ?? 0} classified incident assertions</div>
                     </div>
                     <div class="card p-4 bg-[#121212] border border-[#2a2a2a]">
-                        <div class="text-xs text-slate-400 uppercase font-bold tracking-wide">Survived Inconsistencies</div>
+                        <div class="text-xs text-slate-400 uppercase font-bold tracking-wide">Disputes after review</div>
                         <div class="text-2xl font-black ${survived.length ? 'text-rose-400' : 'text-emerald-400'} mt-1">${s.contradictions_survived ?? survived.length}</div>
                         <div class="text-[11px] mono text-slate-400 mt-1">${s.contradictions_explained ?? dismissed.length} Dismissed by Skeptic</div>
                     </div>
@@ -1423,6 +1525,19 @@
                     </div>
                 </div>
 
+                <label class="block text-xs text-slate-300">Investigation objective
+                    <select class="bg-slate-900 text-white p-2" onchange="setReportObjective(this.value)">
+                        <option value="">General review</option>
+                        <option value="chronology" ${reportObjective === 'chronology' ? 'selected' : ''}>Establish chronology</option>
+                        <option value="identity" ${reportObjective === 'identity' ? 'selected' : ''}>Resolve identity</option>
+                        <option value="evidence_recovery" ${reportObjective === 'evidence_recovery' ? 'selected' : ''}>Locate missing evidence</option>
+                    </select>
+                </label>
+                ${coverageRows ? `<div id="comparison-coverage" class="card p-4 bg-[#121212] border border-[#2a2a2a]">
+                    <h3 class="text-sm font-bold text-white mb-2">Claim comparison coverage</h3>
+                    <ul class="text-xs text-slate-300 space-y-1">${coverageRows}</ul>
+                </div>` : ''}
+                ${evidenceNotes}
                 <!-- Section 1: Chain of Custody & Evidence Inventory -->
                 <div class="card p-5 bg-[#121212] border border-[#2a2a2a]">
                     <div class="flex items-center justify-between mb-3 border-b border-[#222] pb-2">
@@ -1451,7 +1566,6 @@
                     </div>
                 </div>
 
-                ${evidenceNotes}
                 <!-- Section 2: Survived Contradictions -->
                 <div class="card p-5 bg-[#121212] border border-[#2a2a2a]">
                     <div class="flex items-center justify-between mb-3 border-b border-[#222] pb-2">
@@ -1539,12 +1653,12 @@
 
         window.downloadCourtReport = async function (format = 'txt') {
             try {
-                const path = reviewRoute('report/download');
+                const path = reportRoute('report/download');
                 const res = await apiFetch(path);
-                if (path !== reviewRoute('report/download')) return;
+                if (path !== reportRoute('report/download')) return;
                 if (res.ok) {
                     const blob = await res.blob();
-                    if (path !== reviewRoute('report/download')) return;
+                    if (path !== reportRoute('report/download')) return;
                     const url = window.URL.createObjectURL(blob);
                     const a = document.createElement('a');
                     a.href = url;

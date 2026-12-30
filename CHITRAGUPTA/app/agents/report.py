@@ -11,6 +11,8 @@ from .snapshot import active_state, notes
 from .report_integrity import digest as _digest, verify
 
 import logging
+import json
+from collections import Counter
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -18,7 +20,9 @@ from pathlib import Path
 from ..db import get_connection
 from ..flag_reviews import identity as flag_identity
 from ..case_metadata import display_name
+from ..claim_semantics import claim_context, event_context
 from .network import run_network_analysis
+from .pair_assessments import PAIR_CLASSIFICATIONS
 from .timeline import approximate, expand_events
 from .findings import effective_verdict, findings
 
@@ -76,9 +80,14 @@ def _render_report_dict(
     flags_explained = vault_data["flags_explained"]
     flags_pending = vault_data["flags_pending"]
     entities = vault_data["entities"]
+    source_reference = re.compile(r"\b(?:source|external)(?: case)? reference:\s*([\w]+(?:[-/][\w]+)+)", re.I)
     document_case_ids = sorted({match.group(0).upper().replace(" ", "-") for claim in claims
-        for match in re.finditer(r"\bCASE[- ]\d+\b", str(claim.get("text") or ""), re.I)
+        for match in re.finditer(r"\bCASE[- ]\d+\b", source_reference.sub("", str(claim.get("text") or "")), re.I)
         if match.group(0).replace(" ", "-").upper() != case_id.upper()})
+
+    external_refs = sorted({match[1] for claim in claims
+                            for match in source_reference.finditer(str(claim.get("text") or ""))})
+    categories = Counter(claim_context(c)["category"] for c in claims)
 
     report = {
         "report_type": "forensic_analysis_report",
@@ -87,6 +96,7 @@ def _render_report_dict(
         "created_by": case_meta.get("created_by", "unknown"),
         "case_created_at": case_meta.get("created_at", ""),
         "generated_at": generated_at,
+        "external_source_references": external_refs,
         "case_reference_warnings": [
             f"Evidence text references {reference}, but this report is for workspace {case_id}. "
             "Confirm the case assignment before relying on the report."
@@ -100,7 +110,12 @@ def _render_report_dict(
             "tampered_files": sum(1 for e in evidence if e.get("status") == "tampered"),
             "quarantined_files": sum(1 for e in evidence if e.get("status") == "quarantined"),
             "total_claims_extracted": len(claims),
-            "total_contradictions_found": len(flags_survived) + len(flags_explained) + len(flags_pending),
+            "claim_categories": dict(categories),
+            "material_incident_claims": categories["incident_assertion"],
+            "unclassified_claims": categories["unclassified"],
+            "integrity_scope": "File integrity checks do not establish source authenticity or factual accuracy.",
+            "candidate_flags": len(flags_survived) + len(flags_explained) + len(flags_pending),
+            "total_contradictions_found": len(flags_survived),
             "contradictions_survived": len(flags_survived),
             "contradictions_explained": len(flags_explained),
             "contradictions_pending_review": len(flags_pending),
@@ -138,6 +153,7 @@ def _render_report_dict(
                 "source_ref": c.get("source_ref", ""),
                 "confidence": c.get("confidence"),
                 "status": c.get("status", "active"),
+                "context": event_context(c, dict(event, approximate=approximate(event))),
             }
             for c in claims
             for event in expand_events(c)
@@ -155,6 +171,7 @@ def _render_report_dict(
                 "confidence": c.get("confidence"),
                 "entities": c.get("entities", []),
                 "status": c.get("status", "active"),
+                "context": claim_context(c),
             }
             for c in claims
         ],
@@ -167,6 +184,7 @@ def _render_report_dict(
                 "claim_a": f.get("claim_a", ""),
                 "claim_b": f.get("claim_b", ""),
                 "description": f.get("description", ""),
+                "assessment": f.get("assessment"),
                 "entities": f.get("entities", []),
                 "skeptic_verdict": f.get("skeptic_verdict", ""),
                 "reviewer_decision": f.get("reviewer_decision"),
@@ -184,6 +202,7 @@ def _render_report_dict(
                 "claim_a": f.get("claim_a", ""),
                 "claim_b": f.get("claim_b", ""),
                 "description": f.get("description", ""),
+                "assessment": f.get("assessment"),
                 "skeptic_verdict": f.get("skeptic_verdict", ""),
             }
             for f in flags_explained
@@ -195,6 +214,7 @@ def _render_report_dict(
                 "flag_id": f.get("flag_id", ""),
                 "conflict_type": f.get("conflict_type", ""),
                 "description": f.get("description", ""),
+                "assessment": f.get("assessment"),
                 "claim_a": f.get("claim_a"),
                 "claim_b": f.get("claim_b"),
             }
@@ -242,6 +262,20 @@ async def run_report_generation(case_id: str, case_state: dict | None = None) ->
     # Compute tamper-evident hash of the report body
     if case_state is not None:
         report["global_case_state"] = case_state
+        if "pair_assessments" in case_state:
+            assessments = case_state["pair_assessments"]
+            semantic = [item for item in assessments
+                        if item.get("method", "written_model") == "written_model"
+                        and item.get("basis") != "legacy_response"]
+            report["case_summary"]["semantic_pairs_evaluated"] = len(semantic)
+            report["case_summary"]["semantic_classifications"] = dict(
+                Counter(item["classification"] for item in semantic))
+            if "comparison_coverage" in case_state:
+                classifications = Counter(item["classification"] for item in assessments
+                                          if item["basis"] != "legacy_response")
+                report["case_summary"]["comparison_coverage"] = case_state["comparison_coverage"]
+                report["case_summary"]["comparison_classifications"] = {
+                    name: classifications[name] for name in sorted(PAIR_CLASSIFICATIONS)}
         media = case_state.get("media_claims", [])
         if media:
             from .speech import aligned_frames
@@ -280,10 +314,12 @@ async def current_report(case_id, saved):
     fresh = await run_report_generation(case_id, state)
 
     def sources(report):
-        return ({(c["claim_id"], c["source_file_id"], c.get("source_ref"), c["text"], c.get("when"))
+        return ({(c["claim_id"], c["source_file_id"], c.get("source_ref"), c["text"], c.get("when"),
+                  json.dumps(claim_context(c), sort_keys=True, ensure_ascii=False))
                  for c in report["all_claims"]},
                 {(e["file_id"], e.get("sha256")) for e in report["evidence_inventory"]},
-                {tuple(flag_identity(f)) for group in ("survived", "pending", "dismissed")
+                {json.dumps(flag_identity(f), sort_keys=True, ensure_ascii=False)
+                 for group in ("survived", "pending", "dismissed")
                  for f in report.get("contradictions_" + group, [])})
 
     if sources(fresh) != sources(saved):

@@ -6,6 +6,7 @@ from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from ..vault.writer import ClaimInput
+from ..claim_semantics import claim_context
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 Offset = Annotated[int, Field(strict=True, ge=0)]
@@ -54,10 +55,16 @@ class MediaClaim(Contract):
         ref = self.source
         location = (f"audio {ref.start_ms}-{ref.end_ms} ms" if isinstance(ref, AudioSegment)
                     else f"video frame {ref.frame_index} at {ref.start_ms} ms")
+        when = self.when.isoformat() if self.when else None
+        context = claim_context(dict(text=self.text, source_ref=location,
+                                     source_file_id=self.source_file_id, when=when))
+        context["extraction_text_basis"] = "Automated media analysis output. Review the cited media segment."
+        context["observation_type"] = self.event_type
+        context["source_location"]["media_segment"] = ref.model_dump()
         return ClaimInput(claim_id=self.claim_id, source_file_id=self.source_file_id,
                           source_ref=location, claim_type=ref.modality + "_event",
                           text=self.text, confidence=self.confidence,
-                          when=self.when.isoformat() if self.when else None)
+                          when=when, context=context)
 
 
 class CaseBatch(Contract):

@@ -16,9 +16,11 @@ from collections import defaultdict
 from pathlib import Path
 
 from ..vault import naming
+from ..claim_semantics import claim_context, event_context
 from .entity_resolve import object_links, resolve_aliases, _words
 from .identity import resolve_identities
-from .findings import effective_verdict
+from .findings import investigation_leads
+from .timeline import approximate, expand_events
 from .movement import HINDI_PICKUP, MOVEMENT, PRESENCE, uncertain_assertion
 from .evidence_graph import unidentified_key, UNKNOWN_SIGHTING, recover_context, display_type, dispute_overlay
 
@@ -607,6 +609,7 @@ def _build_events(claims: list[dict], entity_meta: dict, aliases: dict[str, str]
             "when": claim.get("when"),
             "source_file_id": claim.get("source_file_id"),
             "source_ref": claim.get("source_ref"),
+            "context": claim_context(claim),
             "entities": entity_ids,
         })
     return events
@@ -690,69 +693,6 @@ def _find_clusters(entity_meta: dict, edges: list) -> dict[str, int]:
     return result
 
 
-def _generate_leads(
-    entity_meta: dict,
-    suspiciousness: dict[str, float],
-    degree: dict[str, int],
-    top_n: int = 5,
-    claims: list[dict] | None = None,
-    flags: list[dict] | None = None,
-) -> list[dict]:
-    """Generate investigation lead suggestions for the top-N most suspicious entities."""
-    ranked = sorted(suspiciousness.items(), key=lambda x: x[1], reverse=True)[:top_n]
-    leads = []
-    for node_id, score in ranked:
-        meta = entity_meta.get(node_id, {})
-        leads.append({
-            "entity_id": node_id,
-            "entity_label": meta.get("label", node_id),
-            "entity_type": meta.get("type", "unknown"),
-            "suspiciousness_score": score,
-            "degree": degree.get(node_id, 0),
-            "claim_count": meta.get("claim_count", 0),
-            "suggestion": _lead_suggestion(node_id, meta, claims or [], flags or []),
-        })
-    return leads
-
-
-def _lead_suggestion(node_id: str, meta: dict, claims: list[dict], flags: list[dict]) -> str:
-    """What this case's claims say about the entity, and what to verify next."""
-    etype = meta.get("type", "unknown")
-    label = meta.get("label", node_id)
-    mine = [c for c in claims if node_id in (c.get("entities") or [])]
-    ids = {c.get("claim_id") for c in mine}
-    cited = ", ".join(sorted(i for i in ids if i)[:6]) or "none"
-    times = sorted({t for c in mine for t in re.findall(r"\b\d{1,2}:\d{2}\b", str(c.get("text") or ""))})
-    window = f" between {times[0]} and {times[-1]}" if len(times) > 1 else (f" around {times[0]}" if times else "")
-
-    parts = [f"Claims: {cited}."]
-    disputed = [f"{f.get('claim_a')} vs {f.get('claim_b')}" for f in flags
-                if effective_verdict(f) != "explained_away"
-                and {f.get("claim_a"), f.get("claim_b")} & ids]
-    if disputed:
-        parts.append(f"Disputed: {'; '.join(disputed[:3])}.")
-    if any(str(c.get("source_ref", "")).endswith(", badge assignment") for c in mine):
-        parts.append("Badge assignment does not show who used the badge.")
-    if any("cannot identify" in str(c.get("text") or "").lower() for c in mine):
-        parts.append("The source says an identification could not be made.")
-
-    if etype == "person":
-        action = f"Get independent corroboration (CCTV or another witness) of {label}'s movements{window}."
-    elif etype == "place":
-        action = f"Ask for CCTV and entry records covering {label}{window}."
-    elif etype == "credential" or (etype == "device" and "badge" in label.lower()):
-        action = f"Establish who held {label}{window}; compare the raw access log with CCTV."
-    elif etype in ("device", "object", "storage", "identifier"):
-        action = f"Verify where {label} was{window} (stock record, photo, recovery search)."
-    elif etype == "account":
-        action = f"Request the statement and transaction history for {label}."
-    elif etype == "phone":
-        action = f"With lawful authority, request call records for {label}{window}."
-    else:
-        action = f"Verify the references to {label}."
-    return " ".join(parts + ["Next: " + action])
-
-
 async def run_network_analysis(case_id: str, state=None) -> dict:
     """
     Build the entity network graph for a case.
@@ -770,6 +710,16 @@ async def run_network_analysis(case_id: str, state=None) -> dict:
 
     entity_meta, edges, aliases = _build_graph(claims, entities, _load_identity_decisions(case_id))
     events = _build_events(claims, entity_meta, aliases)
+    by_claim = {claim["claim_id"]: claim for claim in claims}
+    timeline_events = [
+        dict(id=f"TIMELINE-{event['id']}-{number}", claim_id=event["id"],
+             source_file_id=event["source_file_id"], source_ref=event["source_ref"],
+             when=part["when"], text=part["text"], event_status=part["event_status"],
+             entities=event["entities"],
+             context=event_context(by_claim[event["id"]], dict(part, approximate=approximate(part))))
+        for event in events
+        for number, part in enumerate(expand_events(by_claim[event["id"]]), start=1)
+    ]
     degree = _compute_degree_centrality(entity_meta, edges)
     suspiciousness = _compute_suspiciousness(entity_meta, degree, edges)
     clusters = _find_clusters(entity_meta, edges)
@@ -777,7 +727,7 @@ async def run_network_analysis(case_id: str, state=None) -> dict:
     flags = current_flags(notes(case_id, "flag", state), claims, state)
     for meta in entity_meta.values():
         meta["type"] = display_type(meta)
-    leads = _generate_leads(entity_meta, suspiciousness, degree, claims=canonical, flags=flags)
+    leads = investigation_leads(canonical, flags)
 
     # Build final node list with all computed properties
     nodes = []
@@ -786,6 +736,7 @@ async def run_network_analysis(case_id: str, state=None) -> dict:
             **meta,
             "degree": degree.get(node_id, 0),
             "suspiciousness": suspiciousness.get(node_id, 0.0),
+            "activity_score": suspiciousness.get(node_id, 0.0),
             "cluster": clusters.get(node_id, 0),
         })
 
@@ -804,6 +755,7 @@ async def run_network_analysis(case_id: str, state=None) -> dict:
             "skipped": sum(1 for n in nodes if n.get("review_status") == "skipped"),
         },
         "events": events,
+        "timeline_events": timeline_events,
         "disputes": dispute_overlay(events, flags, entity_meta),
         "clusters": clusters,
         "suspiciousness": suspiciousness,
@@ -813,6 +765,7 @@ async def run_network_analysis(case_id: str, state=None) -> dict:
             "total_edges": len(edges),
             "total_clusters": num_clusters,
             "total_claims": len(claims),
+            "total_timeline_events": len(timeline_events),
             "top_entity": nodes[0]["label"] if nodes else None,
         },
     }

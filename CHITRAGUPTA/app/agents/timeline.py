@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import date
+from ..claim_semantics import recording_time_match, speaker_of
 
 _CLOCK = re.compile(r"\b(?:[01]?\d|2[0-3]):[0-5]\d\b")
 _SCHEDULED = re.compile(r"\b(?:schedul\w*|planned|due|expected)\b", re.I)
@@ -20,6 +21,17 @@ _CLOCK_VALUE = (
     r"(?![\d:])(?P<zone>Z|[+-]\d{2}:?\d{2})?"
 )
 _PDF_CLOCK = re.compile(_CLOCK_VALUE)
+_WINDOW_OPEN = re.compile(
+    r"\b(?P<kind>between|from|entre|desde|de)\s+(?:(?:about|approximately|around|aproximadamente|environ)\s+)?$",
+    re.I,
+)
+_WINDOW_JOIN = {
+    "between": re.compile(r"\s+and\s+(?:(?:about|approximately|around)\s+)?", re.I),
+    "from": re.compile(r"\s*(?:\bto\b|[-–])\s*(?:(?:about|approximately|around)\s+)?", re.I),
+    "entre": re.compile(r"\s+(?:y|et)\s+(?:(?:aproximadamente|environ)\s+)?", re.I),
+    "desde": re.compile(r"\s+hasta\s+(?:aproximadamente\s+)?", re.I),
+    "de": re.compile(r"\s+à\s+(?:environ\s+)?", re.I),
+}
 
 
 def _clock_value(text, clock):
@@ -38,13 +50,30 @@ def _clock_value(text, clock):
 
 def source_time(text):
     """Return the first literal source clock, preserving a locally attached date."""
-    clock = _PDF_CLOCK.search(text)
+    recorded = recording_time_match(text)
+    clock = next((match for match in _PDF_CLOCK.finditer(text)
+                  if not recorded or match.span() != recorded.span("clock")), None)
     return _clock_value(text, clock) if clock else None
 
 
-def speaker_of(source_ref: str | None) -> str:
-    found = re.search(r", speaker ([^,]+)", str(source_ref or ""))
-    return found.group(1) if found else ""
+def source_time_range(text):
+    """Keep explicit clock endpoints as written, without assigning a day or duration."""
+    recorded = recording_time_match(text)
+    clocks = [clock for clock in _PDF_CLOCK.finditer(text)
+              if not recorded or clock.span() != recorded.span("clock")]
+    if len(clocks) != 2:
+        return None
+    start, end = clocks
+    cue = _WINDOW_OPEN.search(text[:start.start()])
+    if not cue or not _WINDOW_JOIN[cue["kind"].lower()].fullmatch(text[start.end():end.start()]):
+        return None
+    # A trailing date, zone, or meridiem can scope one or both endpoints. Keep
+    # clock-only windows here and allow the source text to retain other forms.
+    if any(clock["zone"] or _DATE_AFTER.match(text[clock.end():])
+           or re.match(r"\s*(?:a\.?m\.?|p\.?m\.?)\b", text[clock.end():], re.I)
+           for clock in clocks):
+        return None
+    return {"start": start.group(), "end": end.group(), "expression": text[cue.start():end.end()]}
 
 
 def expand_events(claim: dict) -> list[dict]:
@@ -54,16 +83,18 @@ def expand_events(claim: dict) -> list[dict]:
     if not when or not text:
         return []
     # Structured rows have a recording time separate from times quoted in the statement.
-    recorded = re.search(r"(?:^|\|)\s*recorded_at:\s*(\d{1,2}:\d{2})\s*(?:\||$)", text, re.I)
-    clocks = [m for m in _CLOCK.finditer(text) if not recorded or m.span() != recorded.span(1)]
+    recorded = recording_time_match(text)
     base = {"speaker": speaker_of(claim.get("source_ref")), "text": text,
             "source_ref": claim.get("source_ref")}
     # A full date-time already names its own instant; do not replace it.
     pdf = str(claim.get("source_ref") or "").startswith("page ")
-    if pdf:
-        clocks = list(_PDF_CLOCK.finditer(text))
+    clock_format = _PDF_CLOCK if pdf else _CLOCK
+    clocks = [m for m in clock_format.finditer(text) if not recorded or m.span() != recorded.span("clock")]
+    if recorded and not clocks and when == recorded["clock"]:
+        return []
     if not clocks or (not pdf and not _CLOCK.fullmatch(str(when))):
         return [dict(base, when=when, event_status="recorded", part="")]
+    window = source_time_range(text) if pdf else None
     events, previous_end = [], 0
     for number, clock in enumerate(clocks, start=1):
         lead = text[previous_end:clock.start()]
@@ -73,6 +104,9 @@ def expand_events(claim: dict) -> list[dict]:
             event_status="scheduled" if _SCHEDULED.search(lead) else "recorded",
             part=f"{number} of {len(clocks)}" if len(clocks) > 1 else "",
         ))
+        if window:
+            events[-1].update(time_range=window, time_range_boundary="start" if number == 1 else "end",
+                              event_status=events[0]["event_status"])
     return events
 
 
@@ -84,16 +118,18 @@ def approximate(event: dict) -> bool:
     source_clock = f"{int(hour)}:{minute}"
     if int(hour) < 10:
         source_clock = "0?" + source_clock
-    return bool(re.search(r"\b(?:about|approximately|around|roughly|circa|lagbhag|kareeb|करीब|लगभग|approx\.?)\s+"
+    return bool(re.search(r"\b(?:about|approximately|around|roughly|circa|lagbhag|kareeb|करीब|लगभग|approx\.?|aproximadamente|environ)\s+"
                           + source_clock + r"\b", event["text"], re.I))
 
 
 def event_label(event: dict) -> str:
     tags = []
     text = event["text"]
+    context = event.get("context") or event
+    boundary = context.get("time_range_boundary")
     text = re.sub(r"^.*?\|\s*[^|]*\|\s*\d{1,2}\s+\w+\s+\d{4}\s+(?=On\s+\d)", "", text)
     clocks = list(_CLOCK.finditer(text))
-    if len(clocks) == 2 and event.get("part"):
+    if not boundary and len(clocks) == 2 and event.get("part"):
         first = event["part"].startswith("1 ")
         if (re.search(r"\b(?:between|from)\s+(?:approximately\s+|about\s+)?$", text[:clocks[0].start()], re.I)
                 and re.fullmatch(r"\s*(?:and|to|[-])\s*", text[clocks[0].end():clocks[1].start()], re.I)):
@@ -112,7 +148,9 @@ def event_label(event: dict) -> str:
                 text = text[split.end():].strip()
     if event.get("event_status") == "scheduled":
         tags.append("[SCHEDULED - not confirmed as completed]")
-    if event.get("part") and text == event["text"]:
+    if boundary:
+        tags.append(f"[Reported time window {boundary}]")
+    elif event.get("part") and text == event["text"]:
         tags.append(f"[time {event['part']} in this sentence]")
     if event.get("speaker") and not text.startswith(event["speaker"] + " states:"):
         tags.append(f"{event['speaker']}:")

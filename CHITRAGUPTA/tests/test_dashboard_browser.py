@@ -95,6 +95,69 @@ def test_dense_pointer_and_captions():
         browser.close()
 
 
+@pytest.mark.skipif(not os.getenv("CHROMIUM"), reason="requires a Chromium browser")
+def test_graph_layers_and_evidence_navigation_on_narrow_viewport():
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.environ["CHROMIUM"])
+        page = browser.new_page(viewport={"width": 390, "height": 860})
+        open_dashboard(page, "gr")
+        page.evaluate("""async () => {
+            window.fetch = async url => {
+                const path = new URL(url).pathname;
+                const graph = {
+                    nodes: [{id:'p',type:'person',label:'Mira'}, {id:'l',type:'place',label:'Gate'}],
+                    edges: [],
+                    events: [{id:'CL-0001',source_file_id:'EV-0001',text:'Mira was at the gate.',
+                              entities:['p','l']}],
+                    timeline_events: [{id:'TIMELINE-CL-0001-1',claim_id:'CL-0001',source_file_id:'EV-0001',
+                                      when:'09:00',text:'Mira was at the gate.',entities:['p','l']}],
+                    disputes: {
+                        nodes: [{id:'CLAIM-CL-0001',type:'claim',label:'Pending claim',review_statuses:['pending']}],
+                        edges: []
+                    },
+                };
+                const files = [{file_id:'EV-0001',original_filename:'register.pdf',size_bytes:1024,status:'verified'}];
+                return {ok:true,json:async()=>path.endsWith('/evidence') ? files : graph};
+            };
+            await window.loadGraph();
+        }""")
+        assert page.locator("#network-svg .node").count() == 3
+        page.locator("#show-events").check()
+        assert page.locator("#network-svg .node").count() == 4
+        page.locator("#graph-claim-review").select_option("survived")
+        assert page.locator("#network-svg .node").count() == 3
+        page.locator("#graph-entity-type").select_option("place")
+        assert page.locator("#network-svg .node").count() == 2
+        assert page.locator("#v-gr .graph").evaluate(
+            "el => getComputedStyle(el).gridTemplateColumns.split(' ').length") == 1
+        page.locator("#graph-focus").select_option("TIMELINE-CL-0001-1")
+        panel = page.locator("#graph-side-panel")
+        assert "CL-0001" in panel.inner_text()
+        if bundle := os.getenv("GRAPH_JS"):
+            page.add_script_tag(path=bundle)
+            page.locator("#gm-3d").click()
+            page.locator("canvas").scroll_into_view_if_needed()
+            page.wait_for_function("document.querySelector('.graph-caption:not([hidden])')")
+            page.wait_for_timeout(450)
+            point = page.evaluate("""() => {
+                const node = graph3D.graphData().nodes.find(node => node.name.includes('CL-0001'));
+                const rect = document.querySelector('canvas').getBoundingClientRect();
+                const point = graph3D.graph2ScreenCoords(node.x, node.y, node.z);
+                return {x: rect.left + point.x, y: rect.top + point.y};
+            }""")
+            panel.evaluate("el => el.replaceChildren()")
+            page.mouse.move(point["x"], point["y"])
+            page.wait_for_timeout(250)
+            page.mouse.click(point["x"], point["y"])
+            panel.get_by_role("button", name="Open evidence EV-0001").wait_for()
+            assert "CL-0001" in panel.inner_text()
+        panel.get_by_role("button", name="Open evidence EV-0001").click()
+        page.wait_for_function("document.activeElement?.dataset.evidenceId === 'EV-0001'")
+        browser.close()
+
+
 @pytest.mark.skipif(not os.getenv("CHROMIUM"), reason="requires a Chromium browser and pdftotext")
 def test_print_unicode_report(tmp_path):
     import subprocess

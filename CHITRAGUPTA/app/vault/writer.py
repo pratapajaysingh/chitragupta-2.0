@@ -1,4 +1,4 @@
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass, asdict, field
 from pathlib import Path
 from threading import RLock
 from uuid import uuid4
@@ -26,6 +26,7 @@ class ClaimInput:
     entities: tuple = ()
     confidence: float | None = None
     roles: tuple = ()
+    context: dict = field(default_factory=dict)
 
 @dataclass
 class FlagInput:
@@ -37,6 +38,7 @@ class FlagInput:
     entities: tuple = ()
     skeptic_verdict: str | None = None
     reviewer_decision: str | None = None
+    assessment: dict | None = None
 
 _lock = RLock()
 def locked(method):

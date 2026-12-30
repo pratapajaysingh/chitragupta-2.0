@@ -22,7 +22,10 @@ def load(case_id, conn=None):
 
 
 def identity(flag):
-    return [flag.get(key) for key in ("flag_id", "claim_a", "claim_b", "conflict_type", "description")]
+    fields = [flag.get(key) for key in ("flag_id", "claim_a", "claim_b", "conflict_type", "description")]
+    if flag.get("assessment") is not None:
+        fields.append(flag["assessment"])
+    return fields
 
 
 def fields_for(flag, saved):

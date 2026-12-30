@@ -74,7 +74,7 @@ def dispute_overlay(events, flags, meta):
 
     def quote(cid):
         return dict(claim_id=cid, **{field: by_id[cid].get(field)
-                                    for field in ("text", "source_file_id", "source_ref", "when")})
+                                    for field in ("text", "source_file_id", "source_ref", "when", "context")})
 
     for flag in flags:
         a, b = flag.get("claim_a"), flag.get("claim_b")
@@ -83,13 +83,16 @@ def dispute_overlay(events, flags, meta):
         verdict = effective_verdict(flag)
         if verdict == "explained_away":
             continue
+        review_status = "survived" if verdict == "survived" else "pending"
         for cid in (a, b):
             if cid in nodes:
+                if review_status not in nodes[cid]["review_statuses"]:
+                    nodes[cid]["review_statuses"].append(review_status)
                 continue
             event = by_id[cid]
             speaker = speaker_of(event.get("source_ref"))
             nodes[cid] = dict(id="CLAIM-" + cid, type="claim", label=f"{speaker or cid} · {event.get('when') or cid}",
-                              description=event["text"], claim_count=1)
+                              description=event["text"], claim_count=1, review_statuses=[review_status])
             for key in event["entities"]:
                 author = speaker and speaker in [meta[key]["label"], *meta[key].get("aliases", [])]
                 edges.append(dict(source=key if author else nodes[cid]["id"],
@@ -98,7 +101,10 @@ def dispute_overlay(events, flags, meta):
                                   evidence_level="explicit_relation"))
         conflict = verdict == "survived"
         edges.append(dict(source=nodes[a]["id"], target=nodes[b]["id"], claims=[a, b], quotes=[quote(a), quote(b)],
-                          conflict=conflict, relation="contradicts" if conflict else "needs verification",
+                          conflict=conflict, review_status=review_status,
+                          relation="contradicts" if conflict else "needs verification",
+                          rationale=flag.get("skeptic_reasoning") or flag.get("description"),
+                          assessment=flag.get("assessment"),
                           evidence_level="conflict" if conflict else "uncertain"))
     return dict(nodes=list(nodes.values()), edges=edges)
 

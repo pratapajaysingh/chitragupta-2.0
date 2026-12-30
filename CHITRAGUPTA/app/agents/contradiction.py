@@ -15,7 +15,9 @@ import asyncio
 import json
 import itertools
 import hashlib
+from collections import Counter
 from .media_review import compare_written_claim
+from .pair_assessments import PAIR_CLASSIFICATIONS, PAIR_FLAG_CLASSES, comparison_coverage
 from .compat import compatible_reason, location_hierarchy
 from .movement import DEPARTURE, PRESENCE, uncertain_assertion
 from .timeline import source_time
@@ -167,7 +169,9 @@ def _check_possession_conflict(ca: dict, cb: dict) -> dict | None:
             for claim, other in ((ca, cb), (cb, ca)) for place in words(claim)):
         return None
     return {"conflict_type": "possession", "entities": people,
-            "description": f"Same person, place and time ({ca['when']}): {item} carried vs. no {item}."}
+            "description": (f"Opposing possession accounts at the reported time ({ca['when']}): "
+                            f"{item} carried versus no {item}. A direct conflict requires both sources "
+                            "to describe the same person, object and occurrence.")}
 
 
 def _detect_conflicts(claims: list[dict], max_travel_minutes: int) -> list[dict]:
@@ -186,7 +190,8 @@ def _detect_conflicts(claims: list[dict], max_travel_minutes: int) -> list[dict]
         if len(pair_key) < 2 or pair_key in seen_pairs:
             continue
 
-        if any(_planned(c) or uncertain_assertion(c["text"]) for c in (ca, cb)) or compatible_reason(ca, cb, hierarchy):
+        if (any(_planned(c) or uncertain_assertion(c["text"]) for c in (ca, cb))
+                or compatible_reason(ca, cb, hierarchy) or _outside_scope(ca, cb)):
             continue
         found = (_check_departure_conflict(ca, cb) or _check_possession_conflict(ca, cb)
                  or _opposite_action(ca, cb) or _opposite_state(ca, cb))
@@ -310,7 +315,7 @@ def _check_departure_conflict(ca: dict, cb: dict) -> dict | None:
         name = re.escape(person.removeprefix("PERSON-").replace("-", " "))
         for departure, presence in ((ca, cb), (cb, ca)):
             a = _located_assertion(departure["text"], name, DEPARTURE)
-            b = _located_assertion(presence["text"], name, PRESENCE)
+            b = _located_assertion(presence["text"], name, rf"(?:{PRESENCE}|was seen (?:inside|in|at))")
             if a is not None and a == b:
                 return {"conflict_type": "needs_verification", "description":
                         f"Check departure and presence in the same minute ({a[1]}). A transition is possible.",
@@ -442,7 +447,7 @@ def _validated_pair(ca, cb, data):
         # Possession can change between two times, so this is a lead, not a contradiction.
         kind = "needs_verification"
         description = (f"Needs verification: {item} carried at {':'.join(clocks_a[0])} vs. no {item} at "
-                       f"{':'.join(clocks_b[0])}. It could have been set down or handed over in between.")
+                       f"{':'.join(clocks_b[0])}. Establish chronological order and whether possession changed between observations; no transfer is established.")
     return {"conflict_type": kind, "description": description,
             "entities": shared, "quote_a": qa, "quote_b": qb}
 
@@ -451,7 +456,7 @@ def _shared_entities(ca: dict, cb: dict) -> list[str]:
     """Return entity names shared between two claims."""
     ea = set(ca.get("entities", []))
     eb = set(cb.get("entities", []))
-    return list(ea & eb)
+    return sorted(key for key in ea & eb if not key.startswith(("UNIDENTIFIED-", "OBSERVED-", "EVENT-")))
 
 
 def _check_time_conflict(ca: dict, cb: dict, max_travel_minutes: int) -> dict | None:
@@ -681,7 +686,84 @@ def _outside_scope(a,b):
     return False
 
 
-async def _compare_batches(pairs, state):
+def _occurrence_condition(a, b):
+    clocks = [{match.group() for match in _CLOCKS.finditer(c["text"])} for c in (a, b)]
+    if any(len(values) > 1 for values in clocks):
+        return "Identify which explicit time belongs to each assertion and whether both refer to one occurrence."
+    times = [_parse_iso(source_time(c["text"])) for c in (a, b)]
+    if all(times) and ((times[0].tzinfo is None) != (times[1].tzinfo is None) or times[0] != times[1]):
+        return "Align the quoted dates and times before treating these as the same occurrence."
+    if all(clocks) and not all(times) and clocks[0] != clocks[1]:
+        return "Establish whether the different reported clocks describe one occurrence or separate events."
+    if _different_clock_scope(a, b):
+        return "Establish the clock basis for both reported observations."
+    if not all(clocks) and a.get("when") != b.get("when"):
+        return "Verify the different or missing claim timestamps against the original sources."
+    return ""
+
+
+def _assess_pair(a, b, item):
+    """Keep the assessment separate from its optional review flag."""
+    classification = item.get("classification")
+    if classification is None:
+        flag = None if item.get("conflict") is False else _validated_pair(a, b, dict(item, conflict=True))
+        if flag:
+            flag["conflict_type"] = "needs_verification"
+        return {"assessment": {
+            "classification": "apparent_conflict" if flag else "insufficient_information",
+            "rationale": flag["description"] if flag else "The older response did not establish a comparable conflict.",
+        }, "flag": flag}
+
+    rationale = item.get("description")
+    conditions = item.get("conditions")
+    resolution = item.get("resolution")
+    if (not isinstance(classification, str) or classification not in PAIR_CLASSIFICATIONS
+            or not isinstance(rationale, str) or not rationale.strip()
+            or not isinstance(conditions, str) or not isinstance(resolution, str)):
+        raise LLMError("Invalid comparison classification")
+    for claim, field in ((a, "quote_a"), (b, "quote_b")):
+        quote = item.get(field)
+        if not isinstance(quote, str) or not quote.strip() or quote not in claim["text"]:
+            raise LLMError("Unverified comparison quote")
+    cited = set(re.findall(r"\bCL-\d+\b", " ".join((rationale, conditions, resolution))))
+    if cited - {a["claim_id"], b["claim_id"]}:
+        raise LLMError("Comparison cites unrelated claims")
+    if classification in {"direct_contradiction", "apparent_conflict"}:
+        transition = _check_departure_conflict(a, b)
+        if transition and transition["conflict_type"] == "needs_verification":
+            classification = "open_verification_question"
+            conditions = " ".join(filter(None, (conditions.strip(), transition["description"])))
+    if classification == "direct_contradiction":
+        occurrence = _occurrence_condition(a, b)
+        if occurrence:
+            classification = "open_verification_question"
+            conditions = " ".join(filter(None, (conditions.strip(), occurrence)))
+        elif all(_CLOCKS.search(c["text"]) and _parse_iso(source_time(c["text"])) is None for c in (a, b)):
+            classification = "apparent_conflict"
+            conditions = " ".join(filter(None, (conditions.strip(),
+                "Establish that the undated clocks refer to the same date and occurrence.")))
+        elif conditions.strip():
+            classification = "apparent_conflict"
+    flag = None
+    if classification in PAIR_FLAG_CLASSES:
+        flag = _validated_pair(a, b, dict(item, conflict=True))
+        if flag is None:
+            classification = "insufficient_information"
+        elif flag["conflict_type"] == "needs_verification":
+            classification = "open_verification_question"
+        if flag and classification != "direct_contradiction":
+            flag["conflict_type"] = "needs_verification"
+    assessment = {
+        "classification": classification, "rationale": flag["description"] if flag else rationale,
+        "conditions": conditions, "resolution": resolution,
+        "quote_a": item["quote_a"], "quote_b": item["quote_b"],
+    }
+    if flag:
+        flag["assessment"] = assessment
+    return {"assessment": assessment, "flag": flag}
+
+
+async def _compare_batches(pairs, state, assessments=None, *, deferred=None):
     """Only send each source once per batch. Verify pair coverage and positive quotes."""
     gate = asyncio.Semaphore(2)
     journal = checkpoints.current.get()
@@ -697,31 +779,50 @@ async def _compare_batches(pairs, state):
             from .evidence_graph import comparison_entity
             keys = sorted(comparison_entity(k, local) for k in c.get("entities") or [])
             return [c.get(k) for k in ("source_file_id", "source_ref", "text", "when")] + [keys]
-        return journal.key("comparison-v2", [fingerprint(c) for c in pair])
+        return journal.key("comparison-v4", [fingerprint(c) for c in pair])
+
+    def append_assessment(pair, result):
+        if assessments is not None:
+            a, b = pair
+            assessment = result["assessment"]
+            basis = "model" if "quote_a" in assessment else "legacy_response"
+            assessments.append(dict(assessment, claim_a=a["claim_id"], claim_b=b["claim_id"],
+                                    method="written_model", basis=basis))
 
     pending = []
+    limited = False
     for a, b in pairs:
+        if limited:
+            deferred["pair_limit"] += 1
+            continue
         total += 1
         saved = journal.read(pair_key((a, b))) if journal else None
         if saved is None:
             if len(pending) == 100:
                 if state is not None:
                     state.setdefault("analysis_errors", []).append("Comparison limit reached. Resume for remaining pairs")
-                break
+                if deferred is None:
+                    break
+                limited = True
+                deferred["pair_limit"] += 1
+                total -= 1
+                continue
             pending.append((a, b))
         else:
-            if saved:
-                restored.append(dict(saved, entities=_shared_entities(a, b), claim_a=a["claim_id"], claim_b=b["claim_id"]))
+            append_assessment((a, b), saved)
+            if flag := saved["flag"]:
+                restored.append(dict(flag, entities=_shared_entities(a, b), claim_a=a["claim_id"], claim_b=b["claim_id"]))
             verified += 1
     pairs = pending
     if journal:
         journal.progress("Comparison", verified, total)
 
-    def record(pair, flag):
+    def record(pair, decision):
         nonlocal verified
+        append_assessment(pair, decision)
         if journal:
             verified += 1
-            journal.write(pair_key(pair), flag or False)
+            journal.write(pair_key(pair), decision)
             journal.progress("Comparison", verified, total)
 
     stopped = asyncio.Event()
@@ -738,10 +839,14 @@ async def _compare_batches(pairs, state):
             "Do not use information from other keys. Opposing assertions require the same subject, event, "
             "time and scope. Plans, later changes, unconfirmed identification, and lack of observation do "
             "not establish a contradiction. Return a JSON object with exactly the given pair keys. "
-            'For each non-conflict the value is false. For a direct conflict use an object '
-            '{"description":"specific incompatibility","quote_a":"exact substring from first text",'
-            '"quote_b":"exact substring from second text"}. Quotes must each contain at least 8 characters. '
-            'Example shape: {"P0":false,"P1":false}. Include every key.')
+            'Choose direct_contradiction, apparent_conflict, open_verification_question, compatible, '
+            'insufficient_information or unrelated. Use direct_contradiction only for mutually exclusive '
+            'assertions with the same established subject, occurrence, time and scope. A missing linkage '
+            'or timing assumption belongs in conditions and excludes direct_contradiction. '
+            'For each key return {"classification":"compatible","description":"specific rationale",'
+            '"conditions":"unresolved assumption or empty string","resolution":"conditional evidence request or empty string",'
+            '"quote_a":"exact substring from first text","quote_b":"exact substring from second text"}. '
+            'Include every key. Never assume an additional source exists.')
         flags, missed = [], []
         timed_out = False
         try:
@@ -763,18 +868,23 @@ async def _compare_batches(pairs, state):
         for i,(a,b) in enumerate(group):
             item = result.get(f"P{i}") if isinstance(result,dict) else None
             if item is False:
-                record((a,b), False)
+                record((a, b), {"assessment": {"classification": "insufficient_information",
+                                                "rationale": "Older response supplied no classification rationale."},
+                                "flag": None})
                 continue
             if not isinstance(item,dict):
                 missed.append((a,b))
                 continue
             try:
-                flag = _validated_pair(a,b,dict(item,conflict=True))
+                decision = _assess_pair(a, b, item)
+                flag = decision["flag"]
             except LLMError:
                 missed.append((a,b))
                 continue
-            if not flag or "CL-" not in flag["description"]:
-                record((a,b), flag)
+            if "CL-" not in json.dumps(decision):
+                record((a, b), decision)
+            else:
+                append_assessment((a, b), decision)
             if flag:
                 flags.append(dict(flag, claim_a=a["claim_id"],claim_b=b["claim_id"]))
         if missed:
@@ -830,38 +940,65 @@ async def run_contradiction_check(case_id: str, run_id: str, case_state=None) ->
             raise ValueError("Case/run mismatch")
         current = set(case_state["claim_ids"])
         claims = [c for c in claims if c["claim_id"] in current]
-    if len(claims) < 2:
-        logger.info("Not enough claims for contradiction check in case %s", case_id)
-        return []
-
     written = [c for c in claims if c.get("source_ref", "").startswith("page ")
                or c.get("claim_type") not in ("audio_event", "video_event")]
     conflicts = _detect_conflicts(written if case_state is not None else claims, max_travel)
     compared = {frozenset((f["claim_a"], f["claim_b"])) for f in conflicts}
     hierarchy = location_hierarchy(claims)
+    screened = Counter()
 
     def candidates():
         for ca, cb in itertools.combinations(written, 2):
             pair = frozenset((ca["claim_id"], cb["claim_id"]))
-            if pair in compared or any(_planned(c) or uncertain_assertion(c["text"]) for c in (ca, cb)):
+            if pair in compared:
+                continue
+            if any(_planned(c) or uncertain_assertion(c["text"]) for c in (ca, cb)):
+                screened["plan_or_uncertainty"] += 1
                 continue
             if not any(e.startswith(("PERSON-", "ACC-", "PHONE-", "DEVICE-")) for e in _shared_entities(ca, cb)):
+                screened["no_shared_comparison_entity"] += 1
                 continue
-            if compatible_reason(ca, cb, hierarchy) or _outside_scope(ca, cb):
+            if compatible_reason(ca, cb, hierarchy):
+                screened["compatibility_rule"] += 1
+                continue
+            if _outside_scope(ca, cb):
+                screened["different_scope"] += 1
                 continue
             yield ca, cb
 
-    conflicts.extend(await _compare_batches(candidates(), case_state))
+    written_assessments = [
+        dict(claim_a=flag["claim_a"], claim_b=flag["claim_b"], method="written_rule", basis="rule",
+             classification=("open_verification_question" if flag["conflict_type"] == "needs_verification"
+                             else "apparent_conflict"),
+             rationale=flag["description"])
+        for flag in conflicts
+    ] if case_state is not None else None
+    deferred = Counter() if case_state is not None else None
+    conflicts.extend(await _compare_batches(candidates(), case_state, written_assessments, deferred=deferred))
     if case_state is not None:
         active = {c["claim_id"] for c in claims}
-        media = [m for m in case_state["media_claims"] if m["claim_id"] in active]
-        for doc in written:
-            if doc.get("claim_type") in ("statement","document_text"):
-                try:
-                    conflicts.extend(await compare_written_claim(doc, media, case_state.setdefault("unreviewed_documents", [])))
-                except (LLMError, KeyError, TypeError, ValueError) as exc:
-                    case_state.setdefault("unreviewed_documents", []).append(doc["claim_id"])
-                    logger.warning("Media comparison unavailable for %s: %s", doc["claim_id"], type(exc).__name__)
+        media = [m for m in case_state.get("media_claims", []) if m["claim_id"] in active]
+        documents = [c for c in written if c.get("claim_type") in ("statement", "document_text")]
+        media_assessments = []
+        media_screened = Counter()
+        unavailable = case_state.setdefault("unreviewed_documents", [])
+        for doc in documents:
+            try:
+                conflicts.extend(await compare_written_claim(
+                    doc, media, unavailable, assessments=media_assessments, screened=media_screened))
+            except (LLMError, KeyError, TypeError, ValueError) as exc:
+                if doc["claim_id"] not in unavailable:
+                    unavailable.append(doc["claim_id"])
+                logger.warning("Media comparison unavailable for %s: %s", doc["claim_id"], type(exc).__name__)
+        case_state["pair_assessments"] = sorted(written_assessments + media_assessments,
+                                                key=lambda item: (item["claim_a"], item["claim_b"]))
+        written_coverage = comparison_coverage(
+            len(written) * (len(written) - 1) // 2, screened, written_assessments)
+        written_coverage["deferred_by_pair_limit"] = deferred["pair_limit"]
+        case_state["comparison_coverage"] = {
+            "written": written_coverage,
+            "written_media": comparison_coverage(len(documents) * len(media), media_screened, media_assessments),
+        }
     if not conflicts:
         logger.info("No conflicts found in case %s", case_id)
         return []
@@ -897,6 +1034,7 @@ async def run_contradiction_check(case_id: str, run_id: str, case_state=None) ->
                 entities=entity_refs,
                 skeptic_verdict=None,
                 reviewer_decision=None,
+                assessment=conflict.get("assessment"),
             )
             writer.write_flag(case_id, flag_input)
             flag_ids.append(flag_id)

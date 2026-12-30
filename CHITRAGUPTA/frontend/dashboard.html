@@ -290,7 +290,12 @@
                 <div class="flex flex-wrap items-center gap-4 text-xs mb-3">
                     <label>Group <select id="graph-group" class="bg-slate-900 text-white p-2 max-w-48"><option value="">All groups</option></select></label>
                     <label>Focus <select id="graph-focus" class="bg-slate-900 text-white p-2"><option value="">All entities</option></select></label>
+                    <label>Entity type <select id="graph-entity-type" class="bg-slate-900 text-white p-2"><option value="">All types</option></select></label>
                     <label><input type="checkbox" id="show-claims" checked> Disputed claims</label>
+                    <label>Claim review <select id="graph-claim-review" class="bg-slate-900 text-white p-2">
+                        <option value="">All reviews</option><option value="survived">Survived</option><option value="pending">Pending</option>
+                    </select></label>
+                    <label><input type="checkbox" id="show-events"> Timeline events</label>
                     <label id="graph-scale-label">2D zoom <select id="graph-scale" class="bg-slate-900 text-white p-2">
                         <option value="1">Fit</option><option value="1.3">130%</option><option value="1.6">160%</option><option value="2">200%</option>
                     </select></label>
@@ -780,7 +785,7 @@
                         .linkDirectionalParticles(l => l.conflict ? 4 : 0)
                         .linkDirectionalParticleWidth(2)
                         .onNodeClick(n => {
-                            pickNode(n.id);
+                            window.pickNode(n.id);
                             const camera = graph3D.camera().position;
                             const dx = camera.x-n.x, dy = camera.y-n.y, dz = camera.z-n.z;
                             const r = 170 / (Math.hypot(dx,dy,dz) || 1);
@@ -871,7 +876,7 @@
                     310 + 250 * Math.cos(ang), 200 + 150 * Math.sin(ang),
                     typeMap[String(n.type || '').toLowerCase()] || 'unknown',
                     n.size || 10 + Math.min((deg[n.id] || 0) * 3, 14),
-                    n.description || n.desc || `Suspiciousness: ${n.suspiciousness ?? 'n/a'}`
+                    n.description || n.desc || `Reference activity: ${n.activity_score ?? n.suspiciousness ?? 'n/a'}`
                 ];
             });
             const valid = g.edges.filter(e => idx[e.source] !== undefined && idx[e.target] !== undefined);

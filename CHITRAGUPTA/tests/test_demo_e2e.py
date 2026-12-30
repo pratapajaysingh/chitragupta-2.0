@@ -70,6 +70,10 @@ def test_witness_and_cctv_final_export(client, officer_headers, judge_headers, t
     state=report["global_case_state"]
     assert state["run_id"]==run and not state["extraction_warnings"]
     assert len(state["flag_ids"])==1 and len(state["claim_ids"])==4
+    coverage = report["case_summary"]["comparison_coverage"]["written_media"]
+    assert (coverage["total"], coverage["evaluated"], coverage["screened"], coverage["unevaluated"]) == (3, 1, 1, 1)
+    assert report["case_summary"]["comparison_classifications"]["apparent_conflict"] == 1
+    assert "Written-to-media pairs: 1 assessed, 1 screened out, 1 unevaluated (3 total)." in plain
     vault=get_writer().root/case
     notes=[parse_note(p.read_text(encoding="utf8"))[0] for p in (vault/"claims").glob("*.md")]
     assert any(n["source_file_id"]==witness["file_id"] and testimony in n["text"] for n in notes)

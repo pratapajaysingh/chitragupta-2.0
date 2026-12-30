@@ -74,7 +74,7 @@ def test_report_roles(client, officer_headers, test_db):
 
 
 def test_upgrade_preserves_partial_run_and_child_rows(test_env):
-    schema = Path(db.__file__).with_name("schema.sql").read_text().replace("'partial',", "")
+    schema = Path(db.__file__).with_name("schema.sql").read_text().replace("'partial',", "").replace("  source_excerpt TEXT,\n", "")
     conn = db.get_connection()
     conn.executescript(schema)
     conn.executescript("""
@@ -89,7 +89,7 @@ def test_upgrade_preserves_partial_run_and_child_rows(test_env):
     db.init_db()
     db.init_db()
     assert conn.execute("SELECT status FROM analysis_runs").fetchone()[0] == "partial"
-    assert conn.execute("SELECT run_id FROM extractions").fetchone()[0] == "r"
+    assert tuple(conn.execute("SELECT run_id, extracted_text, source_excerpt FROM extractions").fetchone()) == ("r", "text", None)
     conn.execute("UPDATE analysis_runs SET error_detail='new wording'")
     assert coordinator.get_analysis_result("CASE-001")["analysis_status"] == "partial"
     conn.close()

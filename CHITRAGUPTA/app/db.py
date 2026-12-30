@@ -31,6 +31,8 @@ def init_db() -> None:
         # intact while replacing the parent table, then validate before commit.
         conn.execute("PRAGMA foreign_keys=OFF")
         with transaction(conn):
+            if "source_excerpt" not in {row[1] for row in conn.execute("PRAGMA table_info(extractions)")}:
+                conn.execute("ALTER TABLE extractions ADD COLUMN source_excerpt TEXT")
             if "progress_detail" not in {row[1] for row in conn.execute("PRAGMA table_info(analysis_runs)")}:
                 conn.execute("ALTER TABLE analysis_runs ADD COLUMN progress_detail TEXT")
             definition = conn.execute(

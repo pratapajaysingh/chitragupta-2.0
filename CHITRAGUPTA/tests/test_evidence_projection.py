@@ -86,3 +86,79 @@ def test_longest_location_excludes_prefix_but_keeps_separate_mention():
     assert "PLACE-west-hall" in rows[0]["entities"]
     assert "PLACE-west" in rows[1]["entities"]
     assert "PLACE-archive" not in rows[2]["entities"]
+
+
+def test_leads_group_shared_inquiries_and_prioritize_unresolved_state():
+    from app.agents.findings import investigation_leads
+
+    claims = [
+        dict(claim_id="A", text="The equipment was missing.", source_file_id="F",
+             when="09:00", entities=["equipment"]),
+        dict(claim_id="B", text="The equipment was unaccounted for.", source_file_id="F",
+             when="09:00", entities=["equipment"]),
+        dict(claim_id="C", text="Maintenance was scheduled.", source_file_id="G",
+             entities=["equipment"]),
+        dict(claim_id="D", text="The equipment is blue.", source_file_id="G",
+             entities=["equipment"], claim_count=200),
+    ]
+    flags = [dict(claim_a="A", claim_b="D", reviewer_decision="dismissed"),
+             dict(claim_a="C", claim_b="absent")]
+    grouped, completion = investigation_leads(claims, flags)
+    assert grouped["claim_ids"] == ["A", "B"] and grouped["priority"] == "high"
+    assert completion["claim_ids"] == ["C"]
+    assert all(lead["evidence_request"].startswith("If available") for lead in (grouped, completion))
+
+
+def test_leads_keep_credential_task_and_omit_reported_completion():
+    from app.agents.findings import investigation_leads
+
+    leads = investigation_leads([
+        dict(claim_id="A", text="Badge ZZ-93 was used at 09:00.", source_ref="row 2"),
+        dict(claim_id="B", text="The package is missing."),
+        dict(claim_id="C", text="The inspection was scheduled for 09:00 and completed at 09:05."),
+    ], [])
+    assert {lead["entity_label"]: lead["claim_ids"] for lead in leads} == {
+        "Credential use": ["A"], "Unknown transition": ["B"]}
+
+
+def test_objective_changes_priority_without_hiding_material_gaps():
+    from app.agents.findings import investigation_leads, rank_leads
+
+    leads = investigation_leads([
+        dict(claim_id="A", text="Badge ZZ-93 was used at 09:00."),
+        dict(claim_id="B", text="The package could not be located. Footage was overwritten."),
+    ], [])
+    assert leads[0]["entity_label"] == "Unknown transition"
+    assert leads[0]["feasibility"] == "limited"
+    ranked = rank_leads(leads, "identity")
+    assert ranked[0]["entity_label"] == "Credential use" and ranked[0]["priority"] == "high"
+    assert ranked[1]["claim_ids"] == ["B"]
+    assert leads[1]["priority"] == "medium"
+
+
+def test_dispute_caveat_and_resolution_survive_projections():
+    from app.agents.findings import investigation_leads
+
+    assessment = dict(classification="apparent_conflict", conditions="Both accounts describe the same occurrence.",
+                      resolution="Consult the original shift log.")
+    flag = dict(flag_id="FLAG-0001", claim_a="A", claim_b="B", assessment=assessment,
+                description="Different reports of the operating state.")
+    events = [dict(id=cid, text="test", entities=[]) for cid in ("A", "B")]
+    result = dispute_overlay(events, [flag], {})
+    assert result["edges"][0]["assessment"] == assessment
+    claims = [dict(claim_id=cid, text="test") for cid in ("A", "B")]
+    lead, = investigation_leads(claims, [flag])
+    assert assessment["conditions"] in lead["questions"][0]
+    assert assessment["resolution"] in lead["evidence_request"]
+
+
+def test_completion_status_agrees_between_structured_and_legacy_leads():
+    from app.agents.findings import investigation_leads
+
+    for separator in (" and ", "; "):
+        claim = dict(claim_id="A", text=f"The inspection was scheduled for 09:00{separator}completed at 09:05.")
+        assert not findings({"all_claims": [claim]})["verification_tasks"]
+        assert not investigation_leads([claim], [])
+    claim = dict(claim_id="B", text="The inspection was scheduled for 09:00 but was not completed.")
+    assert findings({"all_claims": [claim]})["verification_tasks"]
+    assert investigation_leads([claim], [])

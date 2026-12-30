@@ -122,6 +122,7 @@ CREATE TABLE IF NOT EXISTS extractions (
   file_id TEXT NOT NULL,
   source_ref TEXT NOT NULL,
   extracted_text TEXT NOT NULL,
+  source_excerpt TEXT,
   entities_json TEXT,
   timestamps_json TEXT,
   created_at TEXT NOT NULL
