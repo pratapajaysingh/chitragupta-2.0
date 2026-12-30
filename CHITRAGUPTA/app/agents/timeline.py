@@ -34,12 +34,21 @@ _WINDOW_JOIN = {
 }
 _HINDI_WINDOW_JOIN = re.compile(r"\s*(?:बजे\s+)?से\s*(?:लगभग\s+)?")
 _HINDI_WINDOW_END = re.compile(r"\s*(?:बजे\s+)?तक(?=\s|[।.!?,]|$)")
-_WINDOW_DATE = rf"(?:{_DATE}|\d{{1,2}}[/.]\d{{1,2}}(?:[/.]\d{{2,4}})?)"
+_WINDOW_DATE = rf"(?:{_DATE}|\d{{1,2}}[./-]\d{{1,2}}(?:[./-]\d{{2,4}})?)"
 _WINDOW_DATE_PREFIX = re.compile(rf"\b(?:on\s+)?{_WINDOW_DATE}(?:T|\s+(?:at\s+)?)$", re.I)
+_WINDOW_ZONE = (
+    r"(?:(?:UTC|GMT)\b(?:\s*[+-]\s*\d{1,2}(?::?\d{2})?)?"
+    r"|(?:[ECMP][SD]T|[EC]ET|[EC]EST|IST|JST|KST|[AN][A-Z]{1,3}T)\b"
+    r"|[A-Z][A-Z_]+/[A-Z][A-Z_+-]+(?:/[A-Z][A-Z_+-]+)?\b"
+    r"|Z\b|[+-]\d{2}:?\d{2}(?!\d))"
+)
+_WINDOW_CLOCK = re.compile(
+    rf"{_CLOCK_VALUE}(?P<qualifier>\s*(?:(?P<meridiem>[ap]\.?\s*m\b\.?)|{_WINDOW_ZONE}))?",
+    re.I,
+)
+_SPACED_DASH_CLOCK = re.compile(r"\s+-(?P<endpoint>(?:[01]?\d|2[0-3]):[0-5]\d)\b")
 _WINDOW_SCOPE = re.compile(
-    rf"^\s*(?:[ap]\.?m\b\.?|(?:UTC|GMT)(?:\s*[+-]\d{{1,2}}(?::?\d{{2}})?)?\b"
-    rf"|(?:[ECMP][SD]T|[EC]ET|[EC]EST|IST|JST|KST|[AN][A-Z]{{1,3}}T)\b"
-    rf"|[A-Z][A-Z_]+/[A-Z][A-Z_]+(?:/[A-Z][A-Z_]+)?\b|(?:on\s+)?{_WINDOW_DATE}\b)",
+    rf"^\s*(?:on\s+)?{_WINDOW_DATE}\b",
     re.I,
 )
 
@@ -68,16 +77,15 @@ def source_time(text):
     return _clock_value(text, clock) if clock else None
 
 
-def _clock_window(text):
-    recorded = recording_time_match(text)
-    clocks = [clock for clock in _PDF_CLOCK.finditer(text)
-              if not recorded or clock.span() != recorded.span("clock")]
-    if len(clocks) != 2:
-        return None
-    start, end = clocks
+def _window_start(text, start):
     prefix = text[:start.start()]
     start_date = _WINDOW_DATE_PREFIX.search(prefix)
     cue = _WINDOW_OPEN.search(prefix[:start_date.start()] if start_date else prefix)
+    return cue, start_date
+
+
+def _window_between(text, start, end):
+    cue, start_date = _window_start(text, start)
     separator = text[start.end():end.start()]
     start_scope = _WINDOW_SCOPE.match(separator)
     end_date = _WINDOW_DATE_PREFIX.search(separator)
@@ -92,18 +100,65 @@ def _clock_window(text):
     else:
         return None
     # The clock-only representation cannot preserve endpoint or whole-range scope.
-    scoped = any((start_date, end_date, start_scope, end_scope, start["zone"], end["zone"]))
+    scoped = any((start_date, end_date, start_scope, end_scope,
+                  start["zone"], end["zone"], start["qualifier"], end["qualifier"]))
     return start, end, expression, scoped
 
 
+def _window_clocks(text):
+    recorded = recording_time_match(text)
+    clocks = [clock for clock in _WINDOW_CLOCK.finditer(text)
+              if not recorded or clock.span("clock") != recorded.span("clock")]
+    endpoints = []
+    for index, clock in enumerate(clocks):
+        qualifier = clock["qualifier"] or ""
+        dash = _SPACED_DASH_CLOCK.fullmatch(qualifier)
+        if dash:
+            cue, _ = _window_start(text, clock)
+            next_clock = clocks[index + 1] if index + 1 < len(clocks) else None
+            # A spaced dash can start a second endpoint. Keep it as an offset
+            # when a following clock already completes the range.
+            if cue and cue["kind"].lower() == "from" and (
+                next_clock is None or _window_between(text, clock, next_clock) is None
+            ):
+                qualifier_start = clock.start("qualifier")
+                endpoints.append(_WINDOW_CLOCK.match(text, clock.start(), qualifier_start))
+                endpoints.append(_WINDOW_CLOCK.match(text, qualifier_start + dash.start("endpoint")))
+                continue
+        endpoints.append(clock)
+    return endpoints
+
+
+def _clock_windows(text, clocks):
+    for start, end in zip(clocks, clocks[1:]):
+        if window := _window_between(text, start, end):
+            yield window
+
+
+def mask_clock_meridiem_periods(text):
+    """Mask nonterminal meridiem dots for sentence splitting, preserving offsets."""
+    clocks = _window_clocks(text)
+    range_starts = {start.start() for start, *_ in _clock_windows(text, clocks)}
+    masked = list(text)
+    for clock in clocks:
+        if clock["meridiem"]:
+            start, end = clock.span("meridiem")
+            for index in range(start, end):
+                if text[index] == "." and (index < end - 1 or clock.start() in range_starts):
+                    masked[index] = " "
+    return "".join(masked)
+
+
 def ambiguous_time_window(text):
-    window = _clock_window(text)
-    return bool(window and window[3])
+    return any(window[3] for window in _clock_windows(text, _window_clocks(text)))
 
 
 def source_time_range(text):
     """Keep explicit clock endpoints as written, without assigning a day or duration."""
-    window = _clock_window(text)
+    clocks = _window_clocks(text)
+    if len(clocks) != 2:
+        return None
+    window = _window_between(text, *clocks)
     if not window or window[3]:
         return None
     start, end, expression, _ = window

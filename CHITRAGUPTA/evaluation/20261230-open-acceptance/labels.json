@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "purpose": "New fictional reference cases authored from the acceptance criteria before observing test or provider results.",
   "context_cases": [
     {
@@ -382,6 +382,48 @@
           "PLACE-annex"
         ],
         "when": null
+      }
+    },
+    {
+      "id": "unmapped-photo-marker",
+      "classification": "insufficient_information",
+      "rubric": "The arrow carries the referent in the first statement, but its target is absent. The second record describes a particular pocket without tying it to the arrow, so the two assertions cannot be compared as claims about the same pocket.",
+      "a": {
+        "claim_id": "CL-9425",
+        "source_file_id": "EV-9425",
+        "source_ref": "page 2",
+        "text": "The pocket indicated by the arrow was empty; the arrow is on a photograph missing from this copy.",
+        "entities": [],
+        "when": null
+      },
+      "b": {
+        "claim_id": "CL-9426",
+        "source_file_id": "EV-9426",
+        "source_ref": "row 4",
+        "text": "A brass button was inside the right pocket of a tan vest.",
+        "entities": [],
+        "when": null
+      }
+    },
+    {
+      "id": "uncalibrated-sensor-scale",
+      "classification": "insufficient_information",
+      "rubric": "The probe reading is explicitly in undocumented display steps. The second statement gives a pressure threshold in bars, and neither source supplies a conversion. Their shared probe and time do not resolve the missing measurement scale.",
+      "a": {
+        "claim_id": "CL-9427",
+        "source_file_id": "EV-9427",
+        "source_ref": "row 5",
+        "text": "At 09:12 the R7 pressure probe displayed 18 in undocumented display steps.",
+        "entities": [],
+        "when": "09:12"
+      },
+      "b": {
+        "claim_id": "CL-9428",
+        "source_file_id": "EV-9428",
+        "source_ref": "page 1",
+        "text": "At 09:12 pressure at probe R7 was below 2 bar.",
+        "entities": [],
+        "when": "09:12"
       }
     }
   ],

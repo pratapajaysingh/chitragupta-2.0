@@ -1,0 +1,16 @@
+{
+  "label_source": "evaluation/20261230-acceptance/local-media.json",
+  "label_index": 0,
+  "audio": ".qa-PQM8Sg0v/trial/audio.wav",
+  "audio_sha256": "db2fc420f4c4e6f484b37f21339047f349545d0e4a1d10b9fe152613e9b704ec",
+  "checkpoint_sha256": "dd3b4043a87d4ec13df8082c0fcfee3fb5084151808e47e060987a95eabdd142",
+  "labels_sha256": "cdd1049833c4b86127c2773ac0d14a2754b6a6d0d1798002ed5c66e699708429",
+  "threshold": 0.5,
+  "expected_boom_onset_ms": 4500,
+  "onset_tolerance_ms": 500,
+  "labelled_booms": 1,
+  "matched_booms": 0,
+  "predictions": 0,
+  "events": [],
+  "seconds": 4.526
+}

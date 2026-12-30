@@ -224,6 +224,24 @@ def test_comparison_keeps_same_minute_transition_and_different_claim_times_open(
     assert "timestamps" in decision["assessment"]["conditions"]
 
 
+def test_nearby_approximate_clocks_keep_anchored_receipt_question_open():
+    a = dict(claim_id="CL-0001", entities=["DEVICE-h6"], text="Run H6 started at around 09:15.")
+    b = dict(claim_id="CL-0002", entities=["DEVICE-h6"],
+             text="The H6 receipt was logged at 09:17. When did H6 actually receive the command?")
+    reply = dict(classification="open_verification_question", description="The receipt time is unresolved.",
+                 conditions="", resolution="Check the relay's receipt clock.", quote_a=a["text"], quote_b=b["text"])
+
+    decision = contradiction._assess_pair(a, b, reply)
+    assert decision["assessment"]["classification"] == "open_verification_question"
+    assert decision["flag"]["conflict_type"] == "needs_verification"
+    assert decision["assessment"]["resolution"] == reply["resolution"]
+
+    # The same clock tolerance still screens a claimed contradiction.
+    apparent = contradiction._assess_pair(a, b, dict(reply, classification="apparent_conflict"))
+    assert apparent["assessment"]["classification"] == "insufficient_information"
+    assert apparent["flag"] is None
+
+
 def test_comparison_limit_counts_unprocessed_pairs_and_legacy_responses(monkeypatch):
     pairs = [(dict(claim_id=f"A{i}", text="The bag was there."),
               dict(claim_id="B", text="The bag was seen.")) for i in range(104)]

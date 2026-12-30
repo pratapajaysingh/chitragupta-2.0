@@ -1,7 +1,12 @@
 """Frame-level acoustic event detection on the private model PC."""
+import csv
 from functools import lru_cache
+from importlib import import_module
+from importlib.machinery import ModuleSpec
+from importlib.util import find_spec, module_from_spec
 from pathlib import Path
 import os
+import sys
 import wave
 
 LABELS = {
@@ -13,19 +18,45 @@ LABELS = {
 MODEL_ID = "PANNs/Cnn14_DecisionLevelMax_mAP=0.385"
 
 
+def _load_labels():
+    configured = os.getenv("PANNS_LABELS_PATH")
+    path = Path(configured).expanduser() if configured else Path.home() / "panns_data/class_labels_indices.csv"
+    if not path.is_file():
+        raise RuntimeError(f"Missing AudioSet label CSV at {path}. Set PANNS_LABELS_PATH to the official CSV.")
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        labels = []
+        for index, row in enumerate(csv.DictReader(stream)):
+            if row.get("index") != str(index) or not row.get("display_name"):
+                raise ValueError(f"Invalid AudioSet label at index {index} in {path}")
+            labels.append(row["display_name"])
+    if not labels:
+        raise ValueError(f"No AudioSet labels in {path}")
+    return labels
+
+
+def _panns_model_class():
+    # panns-inference 0.1.1 runs its hard-coded CSV lookup and downloader in
+    # __init__.py. The model and its relative utilities only need a package path.
+    upstream = find_spec("panns_inference")
+    if upstream is None or upstream.submodule_search_locations is None:
+        raise ImportError("Install panns-inference from requirements-acoustic.txt")
+    package = ModuleSpec("app.agents._panns_model", loader=None, is_package=True)
+    package.submodule_search_locations = upstream.submodule_search_locations
+    sys.modules.setdefault(package.name, module_from_spec(package))
+    return import_module(f"{package.name}.models").Cnn14_DecisionLevelMax
+
+
 @lru_cache(maxsize=1)
 def load_detector():
     checkpoint = Path(os.environ["PANNS_CHECKPOINT"])
     if not checkpoint.is_file() or checkpoint.stat().st_size < 300_000_000:
         raise RuntimeError("Missing or incomplete Cnn14 decision-level checkpoint")
-    if not (Path.home() / "panns_data/class_labels_indices.csv").is_file():
-        raise RuntimeError("Install the AudioSet label CSV in ~/panns_data")
+    labels = _load_labels()
+    indices = {kind: [labels.index(label) for label in names] for kind, names in LABELS.items()}
     import hashlib
     import torch
-    from panns_inference.models import Cnn14_DecisionLevelMax
-    from panns_inference.config import labels
     device = os.getenv("PANNS_DEVICE", "cpu")
-    network = Cnn14_DecisionLevelMax(32000, 1024, 320, 64, 50, 14000, len(labels))
+    network = _panns_model_class()(32000, 1024, 320, 64, 50, 14000, len(labels))
     with checkpoint.open("rb") as stream:
         # The published legacy archive predates weights-only serialization.
         if hashlib.file_digest(stream, "sha256").hexdigest() != "dd3b4043a87d4ec13df8082c0fcfee3fb5084151808e47e060987a95eabdd142":
@@ -40,7 +71,6 @@ def load_detector():
             output = network(torch.from_numpy(samples).to(device), None)
             return output["framewise_output"].cpu().numpy()
 
-    indices = {kind: [labels.index(label) for label in names] for kind, names in LABELS.items()}
     return Predictor(), indices
 
 

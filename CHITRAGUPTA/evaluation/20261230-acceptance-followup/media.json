@@ -1,0 +1,453 @@
+{
+  "stage": "media",
+  "cohort": "continuation",
+  "label_version": 1,
+  "fixture_revision": "66183f9724dd1dd7dff27508a87b1d18cc8471e9",
+  "model": "qwen/qwen4-35b-a3b",
+  "stage_timeout": 80,
+  "endpoint_host": "integrate.api.nvidia.com",
+  "stage_deadlines": [],
+  "seconds": 38.384,
+  "calls": [
+    {
+      "stage": "written_to_media",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1818,
+      "case_ids": [
+        "same-scene"
+      ],
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 166,
+        "prompt_tokens": 412,
+        "total_tokens": 578,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "raw_response": {
+        "id": "chatcmpl-e31b0a87-c298-43af-87dd-c9a6cf2871a3",
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "content": "```json\n{\n  \"assessments\": [\n    {\n      \"media_id\": \"CL-9501\",\n      \"classification\": \"compatible\",\n      \"written_quote\": \"The cart moved toward the north exit in the loading-dock clip.\",\n      \"media_quote\": \"A cart rolls toward the north exit of the loading dock.\",\n      \"anchor_quote\": \"cart moved toward the north exit\",\n      \"explanation\": \"The written claim and the video observation describe the same event: a cart moving toward the north exit in a loading-dock setting. The video observation corroborates the written claim without any discrepancy in direction, object, or location.\",\n      \"conditions\": \"\",\n      \"resolution\": \"\"\n    }\n  ]\n}\n```",
+              "role": "assistant"
+            }
+          }
+        ],
+        "created": 1798639362,
+        "model": "qwen/qwen4-35b-a3b",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 166,
+          "prompt_tokens": 412,
+          "total_tokens": 578,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "seconds": 4.176
+    },
+    {
+      "stage": "written_to_media",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1821,
+      "case_ids": [
+        "sound-origin"
+      ],
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 288,
+        "prompt_tokens": 414,
+        "total_tokens": 702,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "raw_response": {
+        "id": "chatcmpl-37138825-1ffb-4906-8c63-008a5365f28c",
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "content": "```json\n{\n  \"assessments\": [\n    {\n      \"media_id\": \"CL-9503\",\n      \"classification\": \"compatible\",\n      \"written_quote\": \"I suspect the roller shutter made the metal bang in the hallway audio.\",\n      \"media_quote\": \"A sharp metallic bang is detected in the hallway recording.\",\n      \"anchor_quote\": \"metal bang in the hallway\",\n      \"explanation\": \"The written claim and the audio observation are consistent. Both reference a metallic bang occurring in the hallway. The witness speculates about the source (a roller shutter), but the audio evidence only confirms the presence of a sharp metallic bang in the hallway recording without identifying its source. There is no conflict between the two statements; the witness's suspicion about the cause does not contradict the detection of the sound itself.\",\n      \"conditions\": \"The witness offers a causal attribution (roller shutter) that the audio evidence neither confirms nor denies, as a sound cannot identify its source or actor. The core factual element — a metallic bang in the hallway — is corroborated.\",\n      \"resolution\": \"The written claim is compatible with the audio observation. The metallic bang in the hallway is confirmed by the recording. The witness's suspicion regarding the roller shutter as the source remains unverified but does not conflict with the evidence.\"\n    }\n  ]\n}\n```",
+              "role": "assistant"
+            }
+          }
+        ],
+        "created": 1798639383,
+        "model": "qwen/qwen4-35b-a3b",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 288,
+          "prompt_tokens": 414,
+          "total_tokens": 702,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "seconds": 21.795
+    },
+    {
+      "stage": "written_to_media",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1846,
+      "case_ids": [
+        "view-scope"
+      ],
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 217,
+        "prompt_tokens": 415,
+        "total_tokens": 632,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "raw_response": {
+        "id": "chatcmpl-4c40cabe-e2e5-4fc2-a583-ac2e6c545c6a",
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "content": "```json\n{\n  \"assessments\": [\n    {\n      \"media_id\": \"CL-9505\",\n      \"classification\": \"direct_contradiction\",\n      \"written_quote\": \"The loading-dock clip shows two visible people at the marked entrance.\",\n      \"media_quote\": \"Three people are visible near the marked entrance in the loading-dock clip.\",\n      \"anchor_quote\": \"loading-dock clip\",\n      \"explanation\": \"The written claim states that two people are visible at the marked entrance in the loading-dock clip. The video observation from the same loading-dock clip reports three people visible near the same marked entrance. Both references concern the same scene (loading-dock clip), the same location (marked entrance), and the same countable element (number of visible people). The counts differ (two vs. three), constituting a direct contradiction on a verifiable visual fact.\",\n      \"conditions\": \"\",\n      \"resolution\": \"\"\n    }\n  ]\n}\n```",
+              "role": "assistant"
+            }
+          }
+        ],
+        "created": 1798639390,
+        "model": "qwen/qwen4-35b-a3b",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 217,
+          "prompt_tokens": 415,
+          "total_tokens": 632,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "seconds": 6.237
+    },
+    {
+      "stage": "written_to_media",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1856,
+      "case_ids": [
+        "unseen-endpoint"
+      ],
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 251,
+        "prompt_tokens": 417,
+        "total_tokens": 668,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "raw_response": {
+        "id": "chatcmpl-3961ac8b-ffac-4ee7-b774-171571970a0e",
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "content": "```json\n{\n  \"assessments\": [\n    {\n      \"media_id\": \"CL-9507\",\n      \"classification\": \"insufficient_information\",\n      \"written_quote\": \"The yellow trolley went fully through the south doorway in the warehouse clip.\",\n      \"media_quote\": \"A yellow trolley moves toward the south doorway, then leaves the camera view.\",\n      \"anchor_quote\": \"yellow trolley\",\n      \"explanation\": \"The written claim asserts the trolley went 'fully through' the south doorway. The video observation confirms a yellow trolley moving toward the south doorway and then leaving the camera view. However, leaving the camera view is not equivalent to being confirmed as having passed fully through the doorway; the trolley could have exited the frame laterally or been occluded before completing the passage. The observation neither confirms nor denies that the trolley fully traversed the doorway.\",\n      \"conditions\": \"The video observation does not explicitly confirm or deny full passage through the doorway; it only records the trolley leaving the camera view, which is ambiguous regarding completion of the transit.\",\n      \"resolution\": \"\"\n    }\n  ]\n}\n```",
+              "role": "assistant"
+            }
+          }
+        ],
+        "created": 1798639396,
+        "model": "qwen/qwen4-35b-a3b",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 251,
+          "prompt_tokens": 417,
+          "total_tokens": 668,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "seconds": 6.145
+    }
+  ],
+  "reported_tokens": {
+    "prompt_tokens": 1658,
+    "completion_tokens": 922,
+    "total_tokens": 2580
+  },
+  "successful_calls": 4,
+  "request_limit": 4,
+  "max_completion_tokens_per_request": 1500,
+  "selected_case_ids": [
+    "same-scene",
+    "sound-origin",
+    "view-scope",
+    "unseen-endpoint"
+  ],
+  "request_timeout": 30,
+  "halt": null,
+  "cumulative_requests": 4,
+  "cumulative_timeouts": 0,
+  "original_pdf": [],
+  "contexts": [],
+  "comparisons": [],
+  "written_to_media": [
+    {
+      "id": "same-scene",
+      "expected": "compatible",
+      "actual": "compatible",
+      "assessment": {
+        "claim_a": "CL-9500",
+        "claim_b": "CL-9501",
+        "method": "media_model",
+        "basis": "model",
+        "classification": "compatible",
+        "rationale": "The written claim and the video observation describe the same event: a cart moving toward the north exit in a loading-dock setting. The video observation corroborates the written claim without any discrepancy in direction, object, or location.",
+        "quote_a": "The cart moved toward the north exit in the loading-dock clip.",
+        "quote_b": "A cart rolls toward the north exit of the loading dock.",
+        "conditions": "",
+        "resolution": ""
+      }
+    },
+    {
+      "id": "sound-origin",
+      "expected": "insufficient_information",
+      "actual": "compatible",
+      "assessment": {
+        "claim_a": "CL-9502",
+        "claim_b": "CL-9503",
+        "method": "media_model",
+        "basis": "model",
+        "classification": "compatible",
+        "rationale": "The written claim and the audio observation are consistent. Both reference a metallic bang occurring in the hallway. The witness speculates about the source (a roller shutter), but the audio evidence only confirms the presence of a sharp metallic bang in the hallway recording without identifying its source. There is no conflict between the two statements; the witness's suspicion about the cause does not contradict the detection of the sound itself.",
+        "quote_a": "I suspect the roller shutter made the metal bang in the hallway audio.",
+        "quote_b": "A sharp metallic bang is detected in the hallway recording.",
+        "conditions": "The witness offers a causal attribution (roller shutter) that the audio evidence neither confirms nor denies, as a sound cannot identify its source or actor. The core factual element — a metallic bang in the hallway — is corroborated.",
+        "resolution": "The written claim is compatible with the audio observation. The metallic bang in the hallway is confirmed by the recording. The witness's suspicion regarding the roller shutter as the source remains unverified but does not conflict with the evidence."
+      }
+    },
+    {
+      "id": "view-scope",
+      "expected": "apparent_conflict",
+      "actual": "apparent_conflict",
+      "assessment": {
+        "claim_a": "CL-9504",
+        "claim_b": "CL-9505",
+        "method": "media_model",
+        "basis": "model",
+        "classification": "apparent_conflict",
+        "rationale": "The written claim states that two people are visible at the marked entrance in the loading-dock clip. The video observation from the same loading-dock clip reports three people visible near the same marked entrance. Both references concern the same scene (loading-dock clip), the same location (marked entrance), and the same countable element (number of visible people). The counts differ (two vs. three), constituting a direct contradiction on a verifiable visual fact.",
+        "quote_a": "The loading-dock clip shows two visible people at the marked entrance.",
+        "quote_b": "Three people are visible near the marked entrance in the loading-dock clip.",
+        "conditions": "Review the cited segment to verify the automated observation.",
+        "resolution": ""
+      }
+    },
+    {
+      "id": "unseen-endpoint",
+      "expected": "open_verification_question",
+      "actual": "insufficient_information",
+      "assessment": {
+        "claim_a": "CL-9506",
+        "claim_b": "CL-9507",
+        "method": "media_model",
+        "basis": "model",
+        "classification": "insufficient_information",
+        "rationale": "The written claim asserts the trolley went 'fully through' the south doorway. The video observation confirms a yellow trolley moving toward the south doorway and then leaving the camera view. However, leaving the camera view is not equivalent to being confirmed as having passed fully through the doorway; the trolley could have exited the frame laterally or been occluded before completing the passage. The observation neither confirms nor denies that the trolley fully traversed the doorway.",
+        "quote_a": "The yellow trolley went fully through the south doorway in the warehouse clip.",
+        "quote_b": "A yellow trolley moves toward the south doorway, then leaves the camera view.",
+        "conditions": "The video observation does not explicitly confirm or deny full passage through the doorway; it only records the trolley leaving the camera view, which is ambiguous regarding completion of the transit.",
+        "resolution": ""
+      }
+    }
+  ],
+  "media_unavailable_claim_ids": [],
+  "written_to_media_class_metrics": {
+    "apparent_conflict": {
+      "support": 1,
+      "predicted": 1,
+      "true_positive": 1,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "compatible": {
+      "support": 1,
+      "predicted": 2,
+      "true_positive": 1,
+      "precision": 0.5,
+      "recall": 1.0
+    },
+    "direct_contradiction": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "insufficient_information": {
+      "support": 1,
+      "predicted": 1,
+      "true_positive": 0,
+      "precision": 0.0,
+      "recall": 0.0
+    },
+    "open_verification_question": {
+      "support": 1,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": 0.0
+    },
+    "unrelated": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    }
+  },
+  "completed": {
+    "original_pdf": 0,
+    "contexts": 0,
+    "comparisons": 0
+  },
+  "unevaluated": {
+    "original_pdf": [],
+    "contexts": [],
+    "comparisons": [],
+    "written_to_media": []
+  },
+  "context_metrics": {
+    "checks": 0,
+    "exact_matches": 0,
+    "correct": 0,
+    "expected": 0,
+    "predictions": 0,
+    "precision": null,
+    "recall": null
+  },
+  "extraction_category_metrics": {
+    "administrative": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "context": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "document_metadata": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "incident_assertion": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "source_qualification": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    }
+  },
+  "comparison_metrics": {
+    "checks": 0,
+    "exact_matches": 0,
+    "correct": 0,
+    "expected": 0,
+    "predictions": 0,
+    "precision": null,
+    "recall": null
+  },
+  "comparison_class_metrics": {
+    "apparent_conflict": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "compatible": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "direct_contradiction": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "insufficient_information": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "open_verification_question": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "unrelated": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    }
+  },
+  "comparison_errors": [],
+  "observed_critical_failures": []
+}

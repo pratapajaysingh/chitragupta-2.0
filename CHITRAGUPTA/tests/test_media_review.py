@@ -119,3 +119,32 @@ def test_open_media_question_is_a_pending_verification_flag(monkeypatch):
     flag["flag_id"] = "FLAG-0001"
     monkeypatch.setattr(skeptic, "_load_claim_text", lambda *args: "original claim")
     assert asyncio.run(skeptic._review_flag("CASE-001", flag, frame)) == "pending"
+
+
+def test_media_response_id_binds_to_each_observation_in_the_same_artifact(monkeypatch):
+    document = dict(claim_id="CL-0010", source_file_id="EV-0080", source_ref="page 1",
+                    text="A trolley was near the door.")
+    frames = [
+        dict(claim_id=f"CL-{index:04}", source_file_id="EV-0081",
+             text=f"A trolley is visible in frame {index}", event_type="visual_observation",
+             source=dict(modality="video", start_ms=600, frame_index=index))
+        for index in (11, 12, 13)
+    ]
+
+    async def model(messages, **kwargs):
+        observations = json.loads(messages[1]["content"])["observations"]
+        assert [row["media_id"] for row in observations] == [frame["claim_id"] for frame in frames]
+        assert {row["source_file_id"] for row in observations} == {"EV-0081"}
+        replies = [
+            dict(media_id=row["media_id"], classification="compatible", written_quote="A trolley",
+                 media_quote=row["text"], explanation="A trolley is visible.", conditions="", resolution="")
+            for row in reversed(observations)
+        ]
+        replies[0]["media_id"] = "EV-0081"
+        return {"assessments": replies}
+
+    monkeypatch.setattr(media_review.llm, "chat_json", model)
+    assessments, unavailable = [], []
+    asyncio.run(media_review.compare_written_claim(document, frames, unavailable, assessments=assessments))
+    assert [row["claim_b"] for row in assessments] == ["CL-0011", "CL-0012"]
+    assert unavailable == ["CL-0010"]

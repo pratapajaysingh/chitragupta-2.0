@@ -1,0 +1,64 @@
+{
+  "context_cases": [
+    {
+      "id": "weighing-log-german",
+      "language": "German",
+      "format": "csv",
+      "text": "Laut Wiegeprotokoll, so der Vermerk, stand der Rollwagen um 06:42 unter dem Vordach.",
+      "authoring_basis": "The note says that according to the weighing log the trolley was under the canopy at 06:42. The log is named in the statement, and the CSV row itself is the supplied artifact. The fixture writer sets a separate recording clock of 17:00. Neither the date, the zone, the person recording the claim, nor a firsthand observer is stated.",
+      "expected": {
+        "event_time": "06:42",
+        "time_precision": "unspecified",
+        "recording_time": "17:00",
+        "underlying_source": "Wiegeprotokoll",
+        "supplied_artifact_id": "EV-0001",
+        "claimant": null,
+        "observation_type": "unknown",
+        "source_excerpt": "Laut Wiegeprotokoll, so der Vermerk, stand der Rollwagen um 06:42 unter dem Vordach."
+      }
+    }
+  ],
+  "investigation_cases": [
+    {
+      "id": "river-gauge-maintenance-portuguese",
+      "language": "Portuguese with English maintenance-system field names",
+      "objective": "chronology",
+      "authoring_basis": {
+        "leads": "The schedule field puts the gauge calibration at 08:20 without reporting completion. Its completion question ranks first under chronology. The recording covering the gauge is explicitly unavailable, so the alternate-source lead is medium priority with limited feasibility. At 07:10 the field team saw water touch the painted mark, which gives a dated observation and no missing transition or planned action.",
+        "findings": "The gauge reading and schedule are the two dated entries. Keep the observation and the scheduled action in order, with the original wording and row citations. The unavailable recording is undated.",
+        "references": "BAR-173 is explicitly marked as a source reference in CL-9634 and carries that row's citation. The separate local docket CASE-742 belongs in the case-assignment warning."
+      },
+      "claims": [
+        {
+          "claim_id": "CL-9631",
+          "text": "Às 07:10, a equipe de campo viu a água tocar a marca pintada na régua do cais.",
+          "when": "2026-10-19T07:10"
+        },
+        {
+          "claim_id": "CL-9632",
+          "text": "Scheduled: calibração da régua do cais às 08:20.",
+          "when": "2026-10-19T08:20"
+        },
+        {
+          "claim_id": "CL-9633",
+          "text": "Recording unavailable: a câmera do cais cobria a régua."
+        },
+        {
+          "claim_id": "CL-9634",
+          "text": "A ficha de manutenção identifica o caderno do cais. Source reference: BAR-173."
+        },
+        {
+          "claim_id": "CL-9635",
+          "text": "Registro do processo local CASE-742."
+        }
+      ],
+      "expected_leads": [
+        ["Event completion", ["CL-9632"], "high", "unknown"],
+        ["Record unavailable", ["CL-9633"], "medium", "limited"]
+      ],
+      "expected_findings_order": ["CL-9631", "CL-9632"],
+      "expected_external": {"BAR-173": ["CL-9634"]},
+      "expected_workspace": "CASE-742"
+    }
+  ]
+}

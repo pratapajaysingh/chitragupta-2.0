@@ -1,0 +1,384 @@
+{
+  "stage": "extraction",
+  "cohort": "continuation",
+  "label_version": 1,
+  "fixture_revision": "66183f9724dd1dd7dff27508a87b1d18cc8471e9",
+  "model": "qwen/qwen4-35b-a3b",
+  "stage_timeout": 80,
+  "endpoint_host": "integrate.api.nvidia.com",
+  "stage_deadlines": [],
+  "seconds": 32.571,
+  "calls": [
+    {
+      "stage": "extraction",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1727,
+      "case_ids": [
+        "window-meridiem-interior"
+      ],
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 247,
+        "prompt_tokens": 403,
+        "total_tokens": 650,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "raw_response": {
+        "id": "chatcmpl-079056d2-2e0c-4e8b-9ee6-9027ca0440d7",
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "content": "```json\n{\n  \"claim_type\": \"statement\",\n  \"when\": null,\n  \"confidence\": 0.92,\n  \"entities\": [\n    {\"type\": \"device\", \"value\": \"latch\"}\n  ],\n  \"roles\": [\n    {\"entity\": \"latch\", \"role\": \"subject of check\"}\n  ],\n  \"semantics\": {\n    \"category\": \"incident_assertion\",\n    \"subject\": \"The latch\",\n    \"predicate\": \"was checked\",\n    \"object\": null,\n    \"location\": null,\n    \"temporal_expression\": \"between 11:40 p.m. and 12:15\",\n    \"qualifiers\": [\"between 11:40 p.m. and 12:15\"]\n  },\n  \"observation\": {\n    \"type\": \"reported_observation\",\n    \"polarity\": \"affirmative\",\n    \"quote\": \"The latch was checked between 11:40 p.m. and 12:15\"\n  }\n}\n```",
+              "role": "assistant"
+            }
+          }
+        ],
+        "created": 1798639655,
+        "model": "qwen/qwen4-35b-a3b",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 247,
+          "prompt_tokens": 403,
+          "total_tokens": 650,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "seconds": 6.479
+    },
+    {
+      "stage": "extraction",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1730,
+      "case_ids": [
+        "window-zone-interior"
+      ],
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 241,
+        "prompt_tokens": 403,
+        "total_tokens": 644,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "raw_response": {
+        "id": "chatcmpl-5747c740-46fd-48cc-a27d-e9b187359533",
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "content": "```json\n{\n  \"claim_type\": \"statement\",\n  \"when\": null,\n  \"confidence\": 0.92,\n  \"entities\": [\n    {\"type\": \"place\", \"value\": \"The locker\"}\n  ],\n  \"roles\": [\n    {\"entity\": \"The locker\", \"role\": \"subject of closure\"}\n  ],\n  \"semantics\": {\n    \"category\": \"incident_assertion\",\n    \"subject\": \"The locker\",\n    \"predicate\": \"was closed\",\n    \"object\": null,\n    \"location\": null,\n    \"temporal_expression\": \"from 06:40 CET to 07:25\",\n    \"qualifiers\": [\"from 06:40 CET to 07:25\"]\n  },\n  \"observation\": {\n    \"type\": \"firsthand_account\",\n    \"polarity\": \"affirmative\",\n    \"quote\": \"The locker was closed from 06:40 CET to 07:25.\"\n  }\n}\n```",
+              "role": "assistant"
+            }
+          }
+        ],
+        "created": 1798639677,
+        "model": "qwen/qwen4-35b-a3b",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 241,
+          "prompt_tokens": 403,
+          "total_tokens": 644,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "seconds": 22.676
+    },
+    {
+      "stage": "extraction",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1721,
+      "case_ids": [
+        "window-zone-offset"
+      ],
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 251,
+        "prompt_tokens": 405,
+        "total_tokens": 656,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "raw_response": {
+        "id": "chatcmpl-96b76102-ca0a-4d55-827a-9263b6702100",
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "content": "```json\n{\n  \"claim_type\": \"statement\",\n  \"when\": null,\n  \"confidence\": 0.92,\n  \"entities\": [\n    {\"type\": \"device\", \"value\": \"the ramp\"}\n  ],\n  \"roles\": [\n    {\"entity\": \"the ramp\", \"role\": \"closed\"}\n  ],\n  \"semantics\": {\n    \"category\": \"incident_assertion\",\n    \"subject\": \"The ramp\",\n    \"predicate\": \"was closed\",\n    \"object\": null,\n    \"location\": null,\n    \"temporal_expression\": \"from 15:10+0200 to 16:20\",\n    \"qualifiers\": [\"from 15:10+0200 to 16:20\"]\n  },\n  \"observation\": {\n    \"type\": \"firsthand_account\",\n    \"polarity\": \"affirmative\",\n    \"quote\": \"The ramp was closed from 15:10+0200 to 16:20.\"\n  }\n}\n```",
+              "role": "assistant"
+            }
+          }
+        ],
+        "created": 1798639681,
+        "model": "qwen/qwen4-35b-a3b",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 251,
+          "prompt_tokens": 405,
+          "total_tokens": 656,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "seconds": 3.356
+    }
+  ],
+  "reported_tokens": {
+    "prompt_tokens": 1211,
+    "completion_tokens": 739,
+    "total_tokens": 1950
+  },
+  "successful_calls": 3,
+  "request_limit": 3,
+  "max_completion_tokens_per_request": 1500,
+  "selected_case_ids": [
+    "window-meridiem-interior",
+    "window-zone-interior",
+    "window-zone-offset"
+  ],
+  "request_timeout": 30,
+  "halt": null,
+  "cumulative_requests": 3,
+  "cumulative_timeouts": 0,
+  "original_pdf": [],
+  "contexts": [
+    {
+      "id": "window-meridiem-interior",
+      "provider_classified": true,
+      "expected": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      },
+      "live_actual": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      },
+      "fallback_actual": null,
+      "error": null
+    },
+    {
+      "id": "window-zone-interior",
+      "provider_classified": true,
+      "expected": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      },
+      "live_actual": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      },
+      "fallback_actual": null,
+      "error": null
+    },
+    {
+      "id": "window-zone-offset",
+      "provider_classified": true,
+      "expected": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      },
+      "live_actual": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      },
+      "fallback_actual": null,
+      "error": null
+    }
+  ],
+  "comparisons": [],
+  "written_to_media": [],
+  "media_unavailable_claim_ids": [],
+  "written_to_media_class_metrics": {
+    "apparent_conflict": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "compatible": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "direct_contradiction": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "insufficient_information": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "open_verification_question": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "unrelated": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    }
+  },
+  "completed": {
+    "original_pdf": 0,
+    "contexts": 3,
+    "comparisons": 0
+  },
+  "unevaluated": {
+    "original_pdf": [],
+    "contexts": [],
+    "comparisons": [],
+    "written_to_media": []
+  },
+  "context_metrics": {
+    "checks": 9,
+    "exact_matches": 9,
+    "correct": 0,
+    "expected": 0,
+    "predictions": 0,
+    "precision": null,
+    "recall": null
+  },
+  "extraction_category_metrics": {
+    "administrative": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "context": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "document_metadata": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "incident_assertion": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "source_qualification": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    }
+  },
+  "comparison_metrics": {
+    "checks": 0,
+    "exact_matches": 0,
+    "correct": 0,
+    "expected": 0,
+    "predictions": 0,
+    "precision": null,
+    "recall": null
+  },
+  "comparison_class_metrics": {
+    "apparent_conflict": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "compatible": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "direct_contradiction": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "insufficient_information": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "open_verification_question": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "unrelated": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    }
+  },
+  "comparison_errors": [],
+  "observed_critical_failures": []
+}

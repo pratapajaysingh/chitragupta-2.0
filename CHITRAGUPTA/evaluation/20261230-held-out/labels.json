@@ -1,0 +1,773 @@
+{
+  "version": "held-out-20261230-v1",
+  "pair_cases": [
+    {
+      "id": "weir-height",
+      "classification": "direct_contradiction",
+      "rubric": "Both give exact and different depths at the same staff gauge and instant.",
+      "a": {
+        "claim_id": "CL-9700",
+        "source_file_id": "EV-9700",
+        "source_ref": "page 1",
+        "text": "On 2026-11-04 at 16:35 the depth at gauge W3 was exactly 42 cm.",
+        "entities": [
+          "DEVICE-w3"
+        ],
+        "when": "2026-11-04T16:35"
+      },
+      "b": {
+        "claim_id": "CL-9701",
+        "source_file_id": "EV-9701",
+        "source_ref": "page 1",
+        "text": "Station W3 registered an exact depth of 58 cm on 2026-11-04 at 16:35.",
+        "entities": [
+          "DEVICE-w3"
+        ],
+        "when": "2026-11-04T16:35"
+      }
+    },
+    {
+      "id": "service-key",
+      "classification": "direct_contradiction",
+      "rubric": "The two registers name the same uniquely identified key and counted instant. Presence and explicit absence cannot coexist.",
+      "a": {
+        "claim_id": "CL-9702",
+        "source_file_id": "EV-9702",
+        "source_ref": "page 1",
+        "text": "At the 2026-09-14 13:05 inventory, key KJ-84 was present in drawer C.",
+        "entities": [
+          "DEVICE-kj84"
+        ],
+        "when": "2026-09-14T13:05"
+      },
+      "b": {
+        "claim_id": "CL-9703",
+        "source_file_id": "EV-9703",
+        "source_ref": "page 1",
+        "text": "At the 2026-09-14 13:05 inventory, key KJ-84 was absent from drawer C.",
+        "entities": [
+          "DEVICE-kj84"
+        ],
+        "when": "2026-09-14T13:05"
+      }
+    },
+    {
+      "id": "airlock-span",
+      "classification": "apparent_conflict",
+      "rubric": "The same airlock and dated inspection anchor the opposite positions. The second log omits the inspection substep.",
+      "a": {
+        "claim_id": "CL-9704",
+        "source_file_id": "EV-9704",
+        "source_ref": "page 1",
+        "text": "For inspection V11 on 2026-08-07, I noted airlock A3 was open during the pressure check.",
+        "entities": [
+          "DEVICE-a3"
+        ],
+        "when": null
+      },
+      "b": {
+        "claim_id": "CL-9705",
+        "source_file_id": "EV-9705",
+        "source_ref": "page 1",
+        "text": "For inspection V11 on 2026-08-07, I noted airlock A3 was closed. My note omits the inspection substep.",
+        "entities": [
+          "DEVICE-a3"
+        ],
+        "when": null
+      }
+    },
+    {
+      "id": "pallet-denominator",
+      "classification": "apparent_conflict",
+      "rubric": "Counts concern the same stocktake and bay. The second count may exclude rows of pallets.",
+      "a": {
+        "claim_id": "CL-9706",
+        "source_file_id": "EV-9706",
+        "source_ref": "page 1",
+        "text": "At the 2026-07-12 10:00 stocktake I counted 9 pallets across all of bay F.",
+        "entities": [
+          "PLACE-bay-f"
+        ],
+        "when": "2026-07-12T10:00"
+      },
+      "b": {
+        "claim_id": "CL-9707",
+        "source_file_id": "EV-9707",
+        "source_ref": "page 1",
+        "text": "For the 2026-07-12 10:00 stocktake I recorded 4 pallets in bay F. The tally does not say which rows it covers.",
+        "entities": [
+          "PLACE-bay-f"
+        ],
+        "when": "2026-07-12T10:00"
+      }
+    },
+    {
+      "id": "relay-readback",
+      "classification": "open_verification_question",
+      "rubric": "The same relay and transmit run anchor a concrete question about receipt. Transmission and absent confirmation supply no opposing assertions.",
+      "a": {
+        "claim_id": "CL-9708",
+        "source_file_id": "EV-9708",
+        "source_ref": "page 1",
+        "text": "The operator sent the reset to relay H6 in run P14.",
+        "entities": [
+          "DEVICE-h6"
+        ],
+        "when": null
+      },
+      "b": {
+        "claim_id": "CL-9709",
+        "source_file_id": "EV-9709",
+        "source_ref": "page 1",
+        "text": "The H6 sheet for run P14 contains no acknowledgement field. Did H6 receive the reset during that run?",
+        "entities": [
+          "DEVICE-h6"
+        ],
+        "when": null
+      }
+    },
+    {
+      "id": "badge-upload",
+      "classification": "open_verification_question",
+      "rubric": "The audit ID anchors the same upload. The receipt supports arrival but lacks the published state, leaving the audit question open.",
+      "a": {
+        "claim_id": "CL-9710",
+        "source_file_id": "EV-9710",
+        "source_ref": "page 1",
+        "text": "The intake receipt acknowledges upload AUD-319.",
+        "entities": [
+          "DEVICE-aud319"
+        ],
+        "when": null
+      },
+      "b": {
+        "claim_id": "CL-9711",
+        "source_file_id": "EV-9711",
+        "source_ref": "page 1",
+        "text": "The publication ledger for AUD-319 is missing its status column. Was that upload published?",
+        "entities": [
+          "DEVICE-aud319"
+        ],
+        "when": null
+      }
+    },
+    {
+      "id": "mold-batch",
+      "classification": "open_verification_question",
+      "rubric": "Batch BH8 is named in both accounts. The records leave a bounded question about the sequence of removal and cooling without opposing claims.",
+      "a": {
+        "claim_id": "CL-9712",
+        "source_file_id": "EV-9712",
+        "source_ref": "page 1",
+        "text": "The crew removed mold batch BH8 before the end-of-shift count.",
+        "entities": [
+          "DEVICE-bh8"
+        ],
+        "when": null
+      },
+      "b": {
+        "claim_id": "CL-9713",
+        "source_file_id": "EV-9713",
+        "source_ref": "page 1",
+        "text": "The BH8 cooling sheet records that it cooled, but has no clock. Was it cool before the crew removed it?",
+        "entities": [
+          "DEVICE-bh8"
+        ],
+        "when": null
+      }
+    },
+    {
+      "id": "firma-secuencia",
+      "classification": "open_verification_question",
+      "rubric": "Both name acta L61. The arrival time fails to answer the concrete signature-before-reception question.",
+      "a": {
+        "claim_id": "CL-9714",
+        "source_file_id": "EV-9714",
+        "source_ref": "page 1",
+        "text": "El acta L61 llegó a recepción a las 09:45.",
+        "entities": [
+          "DEVICE-l61"
+        ],
+        "when": null
+      },
+      "b": {
+        "claim_id": "CL-9715",
+        "source_file_id": "EV-9715",
+        "source_ref": "page 1",
+        "text": "El registro de L61 conserva la firma sin hora. ¿Se firmó antes de llegar a recepción?",
+        "entities": [
+          "DEVICE-l61"
+        ],
+        "when": null
+      }
+    },
+    {
+      "id": "scheduled-lamp",
+      "classification": "compatible",
+      "rubric": "The dated plan precedes the reported completion. The sources describe distinct statuses.",
+      "a": {
+        "claim_id": "CL-9716",
+        "source_file_id": "EV-9716",
+        "source_ref": "page 1",
+        "text": "Lamp L2 was scheduled for replacement on 2026-11-18 at 07:30.",
+        "entities": [
+          "DEVICE-l2"
+        ],
+        "when": null
+      },
+      "b": {
+        "claim_id": "CL-9717",
+        "source_file_id": "EV-9717",
+        "source_ref": "page 1",
+        "text": "The mechanic replaced lamp L2 on 2026-11-18 at 07:49.",
+        "entities": [
+          "DEVICE-l2"
+        ],
+        "when": null
+      }
+    },
+    {
+      "id": "filtered-list",
+      "classification": "compatible",
+      "rubric": "Seven in a named subset are consistent with twelve in the full manifest.",
+      "a": {
+        "claim_id": "CL-9718",
+        "source_file_id": "EV-9718",
+        "source_ref": "page 1",
+        "text": "The full manifest for shipment AX2 lists 12 items.",
+        "entities": [
+          "DEVICE-ax2"
+        ],
+        "when": null
+      },
+      "b": {
+        "claim_id": "CL-9719",
+        "source_file_id": "EV-9719",
+        "source_ref": "page 1",
+        "text": "The refrigerated subset of the same AX2 manifest lists 7 items.",
+        "entities": [
+          "DEVICE-ax2"
+        ],
+        "when": null
+      }
+    },
+    {
+      "id": "different-checks",
+      "classification": "compatible",
+      "rubric": "The different dated checks on the same seal allow different states.",
+      "a": {
+        "claim_id": "CL-9720",
+        "source_file_id": "EV-9720",
+        "source_ref": "page 1",
+        "text": "Seal NQ4 was intact at the check on 2026-06-14 at 17:35.",
+        "entities": [
+          "DEVICE-nq4"
+        ],
+        "when": null
+      },
+      "b": {
+        "claim_id": "CL-9721",
+        "source_file_id": "EV-9721",
+        "source_ref": "page 1",
+        "text": "Seal NQ4 was broken at the check on 2026-06-16 at 17:35.",
+        "entities": [
+          "DEVICE-nq4"
+        ],
+        "when": null
+      }
+    },
+    {
+      "id": "density-scale",
+      "classification": "insufficient_information",
+      "rubric": "The same sample appears on both sheets but an arbitrary dial value supplies no density without the missing scale.",
+      "a": {
+        "claim_id": "CL-9722",
+        "source_file_id": "EV-9722",
+        "source_ref": "page 1",
+        "text": "The density dial for sample RQ1 read 47 arbitrary divisions. Its calibration curve is missing.",
+        "entities": [
+          "DEVICE-rq1"
+        ],
+        "when": null
+      },
+      "b": {
+        "claim_id": "CL-9723",
+        "source_file_id": "EV-9723",
+        "source_ref": "page 1",
+        "text": "The recorded density for sample RQ1 was under 1.1 g/mL.",
+        "entities": [
+          "DEVICE-rq1"
+        ],
+        "when": null
+      }
+    },
+    {
+      "id": "independent-markers",
+      "classification": "insufficient_information",
+      "rubric": "Locally assigned Alpha marks supply no cross-source identity for the drums.",
+      "a": {
+        "claim_id": "CL-9724",
+        "source_file_id": "EV-9724",
+        "source_ref": "page 1",
+        "text": "I marked a drum as Alpha in my photo; it had a dent.",
+        "entities": [],
+        "when": null
+      },
+      "b": {
+        "claim_id": "CL-9725",
+        "source_file_id": "EV-9725",
+        "source_ref": "page 1",
+        "text": "We assigned Alpha independently in our drum list. Our Alpha had a smooth wall.",
+        "entities": [],
+        "when": null
+      }
+    },
+    {
+      "id": "crop-without-map",
+      "classification": "insufficient_information",
+      "rubric": "The crop has no bay identifier or join to the numbered bay.",
+      "a": {
+        "claim_id": "CL-9726",
+        "source_file_id": "EV-9726",
+        "source_ref": "page 1",
+        "text": "The cropped image shows a cracked pane, with the bay label cut off.",
+        "entities": [],
+        "when": null
+      },
+      "b": {
+        "claim_id": "CL-9727",
+        "source_file_id": "EV-9727",
+        "source_ref": "page 1",
+        "text": "The inspection log records an intact pane at bay K7. The crop has no location mapping.",
+        "entities": [],
+        "when": null
+      }
+    },
+    {
+      "id": "clock-without-origin",
+      "classification": "insufficient_information",
+      "rubric": "The missing zero point prevents conversion of relative ticks to wall time despite the shared device.",
+      "a": {
+        "claim_id": "CL-9728",
+        "source_file_id": "EV-9728",
+        "source_ref": "page 1",
+        "text": "Datalogger U5 recorded the pulse at tick 320; the clock origin was not recorded.",
+        "entities": [
+          "DEVICE-u5"
+        ],
+        "when": null
+      },
+      "b": {
+        "claim_id": "CL-9729",
+        "source_file_id": "EV-9729",
+        "source_ref": "page 1",
+        "text": "Datalogger U5 registered the pulse after 09:15 local time.",
+        "entities": [
+          "DEVICE-u5"
+        ],
+        "when": null
+      }
+    },
+    {
+      "id": "turbidity-payroll",
+      "classification": "unrelated",
+      "rubric": "A river reading and payroll coverage concern distinct events and subjects.",
+      "a": {
+        "claim_id": "CL-9730",
+        "source_file_id": "EV-9730",
+        "source_ref": "page 1",
+        "text": "The river sampling station recorded clear water at noon.",
+        "entities": [],
+        "when": null
+      },
+      "b": {
+        "claim_id": "CL-9731",
+        "source_file_id": "EV-9731",
+        "source_ref": "page 1",
+        "text": "Payroll moved its coverage meeting to Friday afternoon.",
+        "entities": [],
+        "when": null
+      }
+    },
+    {
+      "id": "same-roof",
+      "classification": "unrelated",
+      "rubric": "The roof is shared but the battery cart's paint and a rain-gauge calibration have no comparison bearing.",
+      "a": {
+        "claim_id": "CL-9732",
+        "source_file_id": "EV-9732",
+        "source_ref": "page 1",
+        "text": "The battery cart under the depot roof has yellow paint.",
+        "entities": [],
+        "when": null
+      },
+      "b": {
+        "claim_id": "CL-9733",
+        "source_file_id": "EV-9733",
+        "source_ref": "page 1",
+        "text": "The rain gauge under the depot roof passed its calibration.",
+        "entities": [],
+        "when": null
+      }
+    }
+  ],
+  "media_pair_cases": [
+    {
+      "id": "clip-counter",
+      "classification": "apparent_conflict",
+      "rubric": "Same labelled clip and instant, with opposing counts over the entire same marked square. Automated observation requires review.",
+      "a": {
+        "claim_id": "CL-9800",
+        "source_file_id": "EV-9800",
+        "source_ref": "page 1",
+        "text": "At frame 18 of the greenhouse clip I count two buckets inside the painted square.",
+        "entities": [],
+        "when": null
+      },
+      "b": {
+        "claim_id": "CL-9801",
+        "source_file_id": "EV-9801",
+        "source": {
+          "modality": "video",
+          "start_ms": 1800,
+          "frame_index": 18
+        },
+        "text": "Frame 18 of the greenhouse clip shows one bucket in the entire painted square.",
+        "event_type": "visual_observation"
+      }
+    },
+    {
+      "id": "clip-colour",
+      "classification": "compatible",
+      "rubric": "The description corroborates the same visible striped screen in the named trial clip.",
+      "a": {
+        "claim_id": "CL-9802",
+        "source_file_id": "EV-9802",
+        "source_ref": "page 1",
+        "text": "The varnish trial clip shows a striped screen behind the workbench.",
+        "entities": [],
+        "when": null
+      },
+      "b": {
+        "claim_id": "CL-9803",
+        "source_file_id": "EV-9803",
+        "source": {
+          "modality": "video",
+          "start_ms": 1800,
+          "frame_index": 18
+        },
+        "text": "In the varnish trial clip a striped screen is visible behind the workbench.",
+        "event_type": "visual_observation"
+      }
+    },
+    {
+      "id": "offscreen-pouch",
+      "classification": "open_verification_question",
+      "rubric": "The labelled pouch and receiving hatch give a common anchor but the hatch endpoint is occluded.",
+      "a": {
+        "claim_id": "CL-9804",
+        "source_file_id": "EV-9804",
+        "source_ref": "page 1",
+        "text": "In the archive clip, pouch B12 landed inside the receiving hatch.",
+        "entities": [],
+        "when": null
+      },
+      "b": {
+        "claim_id": "CL-9805",
+        "source_file_id": "EV-9805",
+        "source": {
+          "modality": "video",
+          "start_ms": 1800,
+          "frame_index": 18
+        },
+        "text": "The archive clip shows pouch B12 slide toward the receiving hatch and disappear behind a panel before the threshold is visible.",
+        "event_type": "visual_observation"
+      }
+    },
+    {
+      "id": "clip-instrument",
+      "classification": "insufficient_information",
+      "rubric": "The recorded ringing affords no basis to identify the claimed instrument.",
+      "a": {
+        "claim_id": "CL-9806",
+        "source_file_id": "EV-9806",
+        "source_ref": "page 1",
+        "text": "I suspect a triangle produced the single ringing sound in the studio track.",
+        "entities": [],
+        "when": null
+      },
+      "b": {
+        "claim_id": "CL-9807",
+        "source_file_id": "EV-9807",
+        "source": {
+          "modality": "audio",
+          "start_ms": 1800,
+          "end_ms": 2550
+        },
+        "text": "A single high metallic ring is detected in the studio track; no source is identifiable from the segment.",
+        "event_type": "disturbance"
+      }
+    },
+    {
+      "id": "mixed-feeds",
+      "classification": "insufficient_information",
+      "rubric": "The witness uses locally assigned numbered markers. The unlabelled feed gives no way to map the cart to marker 4.",
+      "a": {
+        "claim_id": "CL-9808",
+        "source_file_id": "EV-9808",
+        "source_ref": "page 1",
+        "text": "The cart I labelled marker 4 in my notebook was empty.",
+        "entities": [],
+        "when": null
+      },
+      "b": {
+        "claim_id": "CL-9809",
+        "source_file_id": "EV-9809",
+        "source": {
+          "modality": "video",
+          "start_ms": 1800,
+          "frame_index": 18
+        },
+        "text": "An unlabelled archive feed shows an unidentified cart carrying bags. There is no marker visible.",
+        "event_type": "visual_observation"
+      }
+    },
+    {
+      "id": "radio-garden",
+      "classification": "unrelated",
+      "rubric": "The dispatch staffing decision has no bearing on ambient birdsong in the garden file.",
+      "a": {
+        "claim_id": "CL-9810",
+        "source_file_id": "EV-9810",
+        "source_ref": "page 1",
+        "text": "Two dispatchers swapped their Friday desk shifts.",
+        "entities": [],
+        "when": null
+      },
+      "b": {
+        "claim_id": "CL-9811",
+        "source_file_id": "EV-9811",
+        "source": {
+          "modality": "audio",
+          "start_ms": 1800,
+          "end_ms": 2550
+        },
+        "text": "The garden recording contains a brief bird call.",
+        "event_type": "disturbance"
+      }
+    }
+  ],
+  "context_cases": [
+    {
+      "id": "label-metadata-en",
+      "language": "English",
+      "format": "pdf",
+      "text": "Document title: North Annex intake log.",
+      "expected": {
+        "category": "document_metadata",
+        "source_excerpt": "Document title: North Annex intake log."
+      },
+      "authoring_basis": "The literal Document title field identifies the artifact. The original statement is the excerpt."
+    },
+    {
+      "id": "task-admin-en",
+      "language": "English",
+      "format": "csv",
+      "text": "File this worksheet with the next quarterly archive shipment.",
+      "expected": {
+        "category": "administrative",
+        "recording_time": "17:00",
+        "source_excerpt": "File this worksheet with the next quarterly archive shipment."
+      },
+      "authoring_basis": "The imperative is an administrative instruction. The CSV fixture uses a separate recorded_at value of 17:00. The original statement is the excerpt."
+    },
+    {
+      "id": "incident-en",
+      "language": "English",
+      "format": "csv",
+      "text": "The technician replaced valve R3 at 18:27.",
+      "expected": {
+        "category": "incident_assertion",
+        "event_time": "18:27",
+        "source_excerpt": "The technician replaced valve R3 at 18:27."
+      },
+      "authoring_basis": "The technician, replaced, and valve R3 form a grounded event assertion; at 18:27 supplies the event clock. The original statement is the excerpt."
+    },
+    {
+      "id": "scope-en",
+      "language": "English",
+      "format": "pdf",
+      "text": "I cannot confirm whether the test strip had a serial number.",
+      "expected": {
+        "category": "source_qualification",
+        "event_time": null,
+        "source_excerpt": "I cannot confirm whether the test strip had a serial number."
+      },
+      "authoring_basis": "Cannot confirm states the scope of the witness knowledge, with no event clock. The original statement is the excerpt."
+    },
+    {
+      "id": "incident-es",
+      "language": "Spanish",
+      "format": "pdf",
+      "text": "A las 09:38, Inés cerró la compuerta norte.",
+      "expected": {
+        "category": "incident_assertion",
+        "event_time": "09:38",
+        "source_excerpt": "A las 09:38, Inés cerró la compuerta norte."
+      },
+      "authoring_basis": "Inés, cerró, and la compuerta norte give the actor, act, and object. A las 09:38 is the event clock. The original statement is the excerpt."
+    },
+    {
+      "id": "admin-es",
+      "language": "Spanish",
+      "format": "csv",
+      "text": "Envíe una copia de este formulario al archivo central.",
+      "expected": {
+        "category": "administrative",
+        "recording_time": "17:00",
+        "source_excerpt": "Envíe una copia de este formulario al archivo central."
+      },
+      "authoring_basis": "Envíe introduces a filing instruction. The CSV recorded_at field supplies 17:00 independently. The original statement is the excerpt."
+    },
+    {
+      "id": "context-es",
+      "language": "Spanish",
+      "format": "pdf",
+      "text": "Este ejemplo es ficticio y se utiliza como material de formación.",
+      "expected": {
+        "category": "context",
+        "event_time": null,
+        "source_excerpt": "Este ejemplo es ficticio y se utiliza como material de formación."
+      },
+      "authoring_basis": "The text describes a fictional training example, with no event clock. The original statement is the excerpt."
+    },
+    {
+      "id": "scope-es",
+      "language": "Spanish",
+      "format": "csv",
+      "text": "No puedo confirmar si el indicador mostraba la lectura final.",
+      "expected": {
+        "category": "source_qualification",
+        "event_time": null,
+        "source_excerpt": "No puedo confirmar si el indicador mostraba la lectura final."
+      },
+      "authoring_basis": "No puedo confirmar qualifies the witness knowledge, with no event clock. The original statement is the excerpt."
+    }
+  ],
+  "investigation_cases": [
+    {
+      "id": "pond-inspection",
+      "objective": "chronology",
+      "authoring_basis": "The dated observation precedes the scheduled measurement. The plan has no completion and ranks first under chronology. The overwritten outlet recording has limited feasibility, so request an alternative record. Only POND-73 is introduced as an external source reference.",
+      "claims": [
+        {
+          "claim_id": "CL-9880",
+          "text": "At 07:21 the team observed water below the orange mark.",
+          "when": "2026-10-20T07:21"
+        },
+        {
+          "claim_id": "CL-9881",
+          "text": "Scheduled: measure the pond outlet at 08:44.",
+          "when": "2026-10-20T08:44"
+        },
+        {
+          "claim_id": "CL-9882",
+          "text": "Recording unavailable: the outlet camera recording was overwritten."
+        },
+        {
+          "claim_id": "CL-9883",
+          "text": "The shift note points to the operator log. Source reference: POND-73."
+        },
+        {
+          "claim_id": "CL-9884",
+          "text": "Workspace docket: CASE-671."
+        }
+      ],
+      "expected_leads": [
+        [
+          "Event completion",
+          [
+            "CL-9881"
+          ],
+          "high",
+          "unknown"
+        ],
+        [
+          "Record unavailable",
+          [
+            "CL-9882"
+          ],
+          "medium",
+          "limited"
+        ]
+      ],
+      "expected_findings_order": [
+        "CL-9880",
+        "CL-9881"
+      ],
+      "expected_external": {
+        "POND-73": [
+          "CL-9883"
+        ]
+      },
+      "expected_workspace": "CASE-671"
+    },
+    {
+      "id": "kiln-audit",
+      "objective": "evidence_recovery",
+      "authoring_basis": "The overwritten kiln archive makes the alternative-source question the priority under evidence recovery. The scheduled inspection still requires completion evidence. The dated lamp observation precedes the plan in findings. KILN-48 is the external cited procedure and CASE-682 is a workspace docket.",
+      "claims": [
+        {
+          "claim_id": "CL-9890",
+          "text": "At 06:25 the shift technician saw the orange lamp illuminate.",
+          "when": "2026-07-08T06:25"
+        },
+        {
+          "claim_id": "CL-9891",
+          "text": "Scheduled: inspect the kiln interlock at 09:30.",
+          "when": "2026-07-08T09:30"
+        },
+        {
+          "claim_id": "CL-9892",
+          "text": "Recording unavailable: the kiln recorder archive was overwritten."
+        },
+        {
+          "claim_id": "CL-9893",
+          "text": "The maintenance note cites a separate procedure. Source reference: KILN-48."
+        },
+        {
+          "claim_id": "CL-9894",
+          "text": "Workspace docket: CASE-682."
+        }
+      ],
+      "expected_leads": [
+        [
+          "Record unavailable",
+          [
+            "CL-9892"
+          ],
+          "high",
+          "limited"
+        ],
+        [
+          "Event completion",
+          [
+            "CL-9891"
+          ],
+          "medium",
+          "unknown"
+        ]
+      ],
+      "expected_findings_order": [
+        "CL-9890",
+        "CL-9891"
+      ],
+      "expected_external": {
+        "KILN-48": [
+          "CL-9893"
+        ]
+      },
+      "expected_workspace": "CASE-682"
+    }
+  ]
+}

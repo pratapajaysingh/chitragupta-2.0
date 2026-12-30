@@ -2,7 +2,7 @@ import io
 import wave
 import numpy as np
 import pytest
-from app.agents.acoustic import detect, LABELS
+from app.agents.acoustic import detect, LABELS, _load_labels
 
 
 def make_wav(samples):
@@ -38,6 +38,14 @@ def test_pretrained_silence():
     if not os.environ.get("PANNS_CHECKPOINT"):
         pytest.skip("requires installed pretrained checkpoint")
     assert detect(make_wav(32000)) == []
+
+
+def test_load_labels_from_configured_path(tmp_path, monkeypatch):
+    path = tmp_path / "configured labels.csv"
+    path.write_text('index,mid,display_name\n0,/m/test0,Screaming\n1,/m/test1,"Gunshot, gunfire"\n',
+                    encoding="utf-8")
+    monkeypatch.setenv("PANNS_LABELS_PATH", str(path))
+    assert _load_labels() == ["Screaming", "Gunshot, gunfire"]
 
 
 def test_qa_boom_requires_decay_and_model_support(monkeypatch):

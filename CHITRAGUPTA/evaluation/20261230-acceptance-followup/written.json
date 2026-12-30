@@ -1,0 +1,643 @@
+{
+  "stage": "comparison",
+  "cohort": "continuation",
+  "label_version": 2,
+  "fixture_revision": "5d709a97216c7ed21e6946c478479cd15507ff7c",
+  "model": "qwen/qwen4-35b-a3b",
+  "stage_timeout": 80,
+  "endpoint_host": "integrate.api.nvidia.com",
+  "stage_deadlines": [],
+  "seconds": 54.354,
+  "calls": [
+    {
+      "stage": "comparison",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 2974,
+      "case_ids": [
+        "pump-position",
+        "single-frame-count",
+        "headcount-scope",
+        "container-label"
+      ],
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 830,
+        "prompt_tokens": 733,
+        "total_tokens": 1563,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "raw_response": {
+        "id": "chatcmpl-d901d471-7842-49d1-9eff-3316997df62e",
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "content": "```json\n{\n  \"P0\": {\n    \"classification\": \"direct_contradiction\",\n    \"description\": \"Both statements place Nola at the same location (pump house), at the same time (2026-06-02T14:20), with mutually exclusive spatial assertions: 'inside' versus 'outside.' Being inside and outside the same structure at the same instant are mutually exclusive states.\",\n    \"conditions\": \"\",\n    \"resolution\": \"\",\n    \"quote_a\": \"On 2026-06-02 at 14:20, Nola was inside the pump house.\",\n    \"quote_b\": \"On 2026-06-02 at 14:20, Nola was outside the pump house.\"\n  },\n  \"P1\": {\n    \"classification\": \"direct_contradiction\",\n    \"description\": \"Both statements reference the same frame (F19) of the same inspection record (R6) at the same timestamp (2026-06-02T13:24) and assert mutually exclusive crate counts: exactly three versus exactly five. A single frame cannot simultaneously contain exactly three and exactly five visible crates.\",\n    \"conditions\": \"\",\n    \"resolution\": \"\",\n    \"quote_a\": \"At 13:24 on 2026-06-02, exactly three crates were visible in frame F19 of inspection record R6.\",\n    \"quote_b\": \"At 13:24 on 2026-06-02, exactly five crates were visible in frame F19 of inspection record R6.\"\n  },\n  \"P2\": {\n    \"classification\": \"apparent_conflict\",\n    \"description\": \"Both statements concern a headcount in the east hall during the same inspection, but the scopes may differ: one counts 'people in the east hall' (nine) while the other counts 'people in the east hall queue' (six). The queue may be a subset of the hall, which would reconcile the numbers, but the scope difference is not explicitly confirmed.\",\n    \"conditions\": \"The 'queue' may be a subset of everyone in the east hall, in which case nine total and six in the queue are fully compatible. The timestamps are unspecified, so the counts may also have been taken at different moments.\",\n    \"resolution\": \"Clarify whether the 'east hall queue' is a subset of the total east hall population and whether both counts were taken at the same moment during the inspection.\",\n    \"quote_a\": \"The supervisor counted nine people in the east hall during the inspection.\",\n    \"quote_b\": \"The usher counted six people in the east hall queue during the inspection.\"\n  },\n  \"P3\": {\n    \"classification\": \"insufficient_information\",\n    \"description\": \"The two sheets report conflicting seal states for 'container M7' at the checkpoint (sealed vs. open), but the second statement explicitly notes that two containers carried an M7 label that day. Without a shared anchor confirming both sheets refer to the same physical container, the conflict cannot be established. The duplicate label means the two records may describe different containers.\",\n    \"conditions\": \"A unique identifier or additional distinguishing detail is needed to confirm both sheets reference the same physical container rather than two different containers that shared the M7 label.\",\n    \"resolution\": \"Obtain additional identifying information (e.g., serial number, contents, dimensions) for the container referenced on each sheet to determine whether they describe the same physical object.\",\n    \"quote_a\": \"My inspection sheet says container M7 was sealed at the checkpoint.\",\n    \"quote_b\": \"The intake sheet says container M7 was open at the checkpoint. Two containers had an M7 label that day.\"\n  }\n}\n```",
+              "role": "assistant"
+            }
+          }
+        ],
+        "created": 1798639508,
+        "model": "qwen/qwen4-35b-a3b",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 830,
+          "prompt_tokens": 733,
+          "total_tokens": 1563,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "seconds": 11.152
+    },
+    {
+      "stage": "comparison",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 2821,
+      "case_ids": [
+        "source-local-person",
+        "source-local-object",
+        "separate-subjects",
+        "shared-location-unrelated"
+      ],
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 703,
+        "prompt_tokens": 589,
+        "total_tokens": 1292,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "raw_response": {
+        "id": "chatcmpl-d8be937f-443c-4493-89a1-ca130bb1ae0f",
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "content": "```json\n{\n  \"P0\": {\n    \"classification\": \"insufficient_information\",\n    \"description\": \"Both sources independently assign the label 'Witness 2' to different locations (desk vs. courtyard), but the second source explicitly states its numbering was assigned independently. Without a shared anchor linking the two numbering systems, the two 'Witness 2' labels cannot be confirmed to refer to the same person, so no meaningful comparison of their locations can be made.\",\n    \"conditions\": \"A shared identifier or cross-reference linking the interview's 'Witness 2' to the intake register's 'Witness 2' would be needed to determine whether these are the same person.\",\n    \"resolution\": \"Request a cross-reference key or common identifier (e.g., full name, badge number) that maps the interview numbering to the intake register numbering.\",\n    \"quote_a\": \"The person described as Witness 2 in this interview was by the desk.\",\n    \"quote_b\": \"Witness 2 in a separate intake register was in the courtyard. Its numbering was assigned independently.\"\n  },\n  \"P1\": {\n    \"classification\": \"insufficient_information\",\n    \"description\": \"Both sources assign the label 'Item 4' to a bag, but the second source explicitly states it uses an independently numbered inventory. Without a shared anchor confirming that 'Item 4' in the photograph refers to the same physical bag as 'Item 4' in the inventory, the torn-strap discrepancy cannot be established as a genuine conflict about the same object.\",\n    \"conditions\": \"A shared identifier or cross-reference linking the photograph's tagging system to the inventory's numbering system would be needed to confirm both 'Item 4' labels refer to the same bag.\",\n    \"resolution\": \"Request a cross-reference key or common identifier (e.g., serial number, purchase record) that maps the photograph's item tag to the inventory's item number.\",\n    \"quote_a\": \"In this photograph, the bag tagged Item 4 had a torn strap.\",\n    \"quote_b\": \"In this independently numbered inventory, Item 4 was a bag without a torn strap.\"\n  },\n  \"P2\": {\n    \"classification\": \"unrelated\",\n    \"description\": \"The first statement concerns draining a roof cistern for winter storage; the second concerns a carton of menus delivered to a canteen. These involve entirely different subjects, locations, and events with no shared anchor or thematic overlap.\",\n    \"conditions\": \"\",\n    \"resolution\": \"\",\n    \"quote_a\": \"The roof cistern was drained for winter storage.\",\n    \"quote_b\": \"The canteen received a carton of menus on Monday.\"\n  },\n  \"P3\": {\n    \"classification\": \"unrelated\",\n    \"description\": \"The first statement concerns painting the annex roof green during a renovation; the second concerns a visitor returning an umbrella to the annex reception desk. While both reference the annex, they describe entirely different events, subjects, and activities with no shared anchor or point of comparison.\",\n    \"conditions\": \"\",\n    \"resolution\": \"\",\n    \"quote_a\": \"The annex roof was painted green during a scheduled renovation.\",\n    \"quote_b\": \"A visitor returned an umbrella to the annex reception desk.\"\n  }\n}\n```",
+              "role": "assistant"
+            }
+          }
+        ],
+        "created": 1798639517,
+        "model": "qwen/qwen4-35b-a3b",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 703,
+          "prompt_tokens": 589,
+          "total_tokens": 1292,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "seconds": 9.294
+    },
+    {
+      "stage": "comparison",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 2306,
+      "case_ids": [
+        "unmapped-photo-marker",
+        "uncalibrated-sensor-scale"
+      ],
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 493,
+        "prompt_tokens": 478,
+        "total_tokens": 971,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "raw_response": {
+        "id": "chatcmpl-6cedf2db-f390-498c-ad09-ca1f42c138c1",
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "content": "```json\n{\n  \"P0\": {\n    \"classification\": \"insufficient_information\",\n    \"description\": \"The first statement refers to a pocket indicated by an arrow on a photograph that is missing from the copy, with no further identifying details. The second statement identifies a brass button inside the right pocket of a tan vest. There is no shared anchor (e.g., a common photograph, inventory number, or location reference) that would confirm or deny whether these two statements describe the same pocket or object. The two statements could coexist if they refer to different pockets or different items entirely.\",\n    \"conditions\": \"No shared referent (pocket, item, or document) links the two statements; the photograph referenced in the first statement is missing, preventing cross-referencing.\",\n    \"resolution\": \"A copy of the referenced photograph or an inventory/manifest linking the arrow-indicated pocket to a specific garment and pocket would be needed to determine whether the two statements concern the same object.\",\n    \"quote_a\": \"The pocket indicated by the arrow was empty; the arrow is on a photograph missing from this copy.\",\n    \"quote_b\": \"A brass button was inside the right pocket of a tan vest.\"\n  },\n  \"P1\": {\n    \"classification\": \"compatible\",\n    \"description\": \"Both statements concern probe R7 at 09:12, providing a shared anchor. The first reports a display reading of 18 in undocumented display steps; the second reports the actual pressure was below 2 bar. These are not mutually exclusive: the display steps are explicitly undocumented, meaning the conversion from display steps to a physical unit (bar) is unknown. A reading of 18 in an undocumented scale could correspond to any pressure value, including one below 2 bar. The two statements can coexist without contradiction.\",\n    \"conditions\": \"The undocumented display steps on the R7 probe have no established conversion to bar; the actual pressure and the displayed value are not necessarily in a known 1:1 relationship.\",\n    \"resolution\": \"\",\n    \"quote_a\": \"At 09:12 the R7 pressure probe displayed 18 in undocumented display steps.\",\n    \"quote_b\": \"At 09:12 pressure at probe R7 was below 2 bar.\"\n  }\n}\n```",
+              "role": "assistant"
+            }
+          }
+        ],
+        "created": 1798639530,
+        "model": "qwen/qwen4-35b-a3b",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 493,
+          "prompt_tokens": 478,
+          "total_tokens": 971,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "seconds": 13.596
+    },
+    {
+      "stage": "comparison",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 2886,
+      "case_ids": [
+        "repeated-clock",
+        "transfer-order",
+        "repeated-dated",
+        "limited-visibility"
+      ],
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 770,
+        "prompt_tokens": 684,
+        "total_tokens": 1454,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "raw_response": {
+        "id": "chatcmpl-4d2b8a73-d6e1-4b5f-b8ab-97652bed8b90",
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "content": "```json\n{\n  \"P0\": {\n    \"classification\": \"apparent_conflict\",\n    \"description\": \"Both statements concern the east lift at 07:15 and appear on the same page, yet one reports a jam and the other reports normal operation. The two accounts share a common anchor (east lift, 07:15) but the second copy lacks a shift date, so it is unclear whether both refer to the same day's 07:15 or to different days.\",\n    \"conditions\": \"The second copy has no shift date, so it cannot be confirmed that both statements describe the same occurrence of 07:15 on the same day.\",\n    \"resolution\": \"Obtain the shift date for the second copy or cross-reference both copies against the daily shift sheets to confirm whether they cover the same day.\",\n    \"quote_a\": \"The east lift jammed at 07:15.\",\n    \"quote_b\": \"The east lift ran normally at 07:15.\"\n  },\n  \"P1\": {\n    \"classification\": \"compatible\",\n    \"description\": \"The porter's claim that parcel Q17 reached the annex before the main count and the annex tally's listing of Q17 without a delivery time are not in opposition. The tally simply lacks the timing detail the porter supplied; the absence of a timestamp in the tally does not contradict the porter's account.\",\n    \"conditions\": \"The annex tally provides no delivery time, so the porter's timing claim cannot be independently verified from that source.\",\n    \"resolution\": \"Request a delivery log or timestamped handover record for parcel Q17 to confirm or refute the porter's timing claim.\",\n    \"quote_a\": \"Parcel Q17 reached the annex before the main count, according to the porter.\",\n    \"quote_b\": \"The annex tally lists parcel Q17 but gives no delivery time.\"\n  },\n  \"P2\": {\n    \"classification\": \"compatible\",\n    \"description\": \"The two statements place Nola inside and outside the pump house at 07:15 on two different dates (2026-06-02 and 2026-06-03). Because the timestamps differ by one day, the assertions do not overlap in time and can both be true simultaneously.\",\n    \"conditions\": \"\",\n    \"resolution\": \"\",\n    \"quote_a\": \"On 2026-06-02 at 07:15, Nola was inside the pump house.\",\n    \"quote_b\": \"On 2026-06-03 at 07:15, Nola was outside the pump house.\"\n  },\n  \"P3\": {\n    \"classification\": \"compatible\",\n    \"description\": \"The first statement reports that the speaker could not observe whether anyone crossed the footbridge during the rain. The second statement asserts that Nola did cross. A failure to observe an event is not a denial of the event; the two statements are logically compatible.\",\n    \"conditions\": \"The rain event is not dated, so it is assumed both statements refer to the same rain occurrence.\",\n    \"resolution\": \"If independent verification is needed, obtain a timestamped record (e.g., camera footage or a log) confirming Nola's crossing during the rain.\",\n    \"quote_a\": \"I could not see whether anyone crossed the footbridge during the rain.\",\n    \"quote_b\": \"Nola crossed the footbridge during the rain.\"\n  }\n}\n```",
+              "role": "assistant"
+            }
+          }
+        ],
+        "created": 1798639551,
+        "model": "qwen/qwen4-35b-a3b",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 770,
+          "prompt_tokens": 684,
+          "total_tokens": 1454,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "seconds": 20.271
+    }
+  ],
+  "reported_tokens": {
+    "prompt_tokens": 2484,
+    "completion_tokens": 2796,
+    "total_tokens": 5280
+  },
+  "successful_calls": 4,
+  "request_limit": 4,
+  "max_completion_tokens_per_request": 1500,
+  "selected_case_ids": [
+    "pump-position",
+    "single-frame-count",
+    "headcount-scope",
+    "container-label",
+    "repeated-clock",
+    "transfer-order",
+    "repeated-dated",
+    "limited-visibility",
+    "source-local-person",
+    "source-local-object",
+    "separate-subjects",
+    "shared-location-unrelated",
+    "unmapped-photo-marker",
+    "uncalibrated-sensor-scale"
+  ],
+  "request_timeout": 30,
+  "halt": null,
+  "cumulative_requests": 4,
+  "cumulative_timeouts": 0,
+  "original_pdf": [],
+  "contexts": [],
+  "comparisons": [
+    {
+      "id": "pump-position",
+      "expected": "direct_contradiction",
+      "actual": "direct_contradiction",
+      "assessment": {
+        "classification": "direct_contradiction",
+        "rationale": "Both statements place Nola at the same location (pump house), at the same time (2026-06-02T14:20), with mutually exclusive spatial assertions: 'inside' versus 'outside.' Being inside and outside the same structure at the same instant are mutually exclusive states.",
+        "conditions": "",
+        "resolution": "",
+        "quote_a": "On 2026-06-02 at 14:20, Nola was inside the pump house.",
+        "quote_b": "On 2026-06-02 at 14:20, Nola was outside the pump house.",
+        "claim_a": "CL-9400",
+        "claim_b": "CL-9401",
+        "method": "written_model",
+        "basis": "model"
+      }
+    },
+    {
+      "id": "single-frame-count",
+      "expected": "direct_contradiction",
+      "actual": "direct_contradiction",
+      "assessment": {
+        "classification": "direct_contradiction",
+        "rationale": "Both statements reference the same frame (F19) of the same inspection record (R6) at the same timestamp (2026-06-02T13:24) and assert mutually exclusive crate counts: exactly three versus exactly five. A single frame cannot simultaneously contain exactly three and exactly five visible crates.",
+        "conditions": "",
+        "resolution": "",
+        "quote_a": "At 13:24 on 2026-06-02, exactly three crates were visible in frame F19 of inspection record R6.",
+        "quote_b": "At 13:24 on 2026-06-02, exactly five crates were visible in frame F19 of inspection record R6.",
+        "claim_a": "CL-9402",
+        "claim_b": "CL-9403",
+        "method": "written_model",
+        "basis": "model"
+      }
+    },
+    {
+      "id": "headcount-scope",
+      "expected": "apparent_conflict",
+      "actual": "apparent_conflict",
+      "assessment": {
+        "classification": "apparent_conflict",
+        "rationale": "Both statements concern a headcount in the east hall during the same inspection, but the scopes may differ: one counts 'people in the east hall' (nine) while the other counts 'people in the east hall queue' (six). The queue may be a subset of the hall, which would reconcile the numbers, but the scope difference is not explicitly confirmed.",
+        "conditions": "The 'queue' may be a subset of everyone in the east hall, in which case nine total and six in the queue are fully compatible. The timestamps are unspecified, so the counts may also have been taken at different moments.",
+        "resolution": "Clarify whether the 'east hall queue' is a subset of the total east hall population and whether both counts were taken at the same moment during the inspection.",
+        "quote_a": "The supervisor counted nine people in the east hall during the inspection.",
+        "quote_b": "The usher counted six people in the east hall queue during the inspection.",
+        "claim_a": "CL-9404",
+        "claim_b": "CL-9405",
+        "method": "written_model",
+        "basis": "model"
+      }
+    },
+    {
+      "id": "container-label",
+      "expected": "apparent_conflict",
+      "actual": "insufficient_information",
+      "assessment": {
+        "classification": "insufficient_information",
+        "rationale": "The two sheets report conflicting seal states for 'container M7' at the checkpoint (sealed vs. open), but the second statement explicitly notes that two containers carried an M7 label that day. Without a shared anchor confirming both sheets refer to the same physical container, the conflict cannot be established. The duplicate label means the two records may describe different containers.",
+        "conditions": "A unique identifier or additional distinguishing detail is needed to confirm both sheets reference the same physical container rather than two different containers that shared the M7 label.",
+        "resolution": "Obtain additional identifying information (e.g., serial number, contents, dimensions) for the container referenced on each sheet to determine whether they describe the same physical object.",
+        "quote_a": "My inspection sheet says container M7 was sealed at the checkpoint.",
+        "quote_b": "The intake sheet says container M7 was open at the checkpoint. Two containers had an M7 label that day.",
+        "claim_a": "CL-9406",
+        "claim_b": "CL-9407",
+        "method": "written_model",
+        "basis": "model"
+      }
+    },
+    {
+      "id": "repeated-clock",
+      "expected": "open_verification_question",
+      "actual": "apparent_conflict",
+      "assessment": {
+        "classification": "apparent_conflict",
+        "rationale": "Both statements concern the east lift at 07:15 and appear on the same page, yet one reports a jam and the other reports normal operation. The two accounts share a common anchor (east lift, 07:15) but the second copy lacks a shift date, so it is unclear whether both refer to the same day's 07:15 or to different days.",
+        "conditions": "The second copy has no shift date, so it cannot be confirmed that both statements describe the same occurrence of 07:15 on the same day.",
+        "resolution": "Obtain the shift date for the second copy or cross-reference both copies against the daily shift sheets to confirm whether they cover the same day.",
+        "quote_a": "The east lift jammed at 07:15.",
+        "quote_b": "The east lift ran normally at 07:15.",
+        "claim_a": "CL-9408",
+        "claim_b": "CL-9409",
+        "method": "written_model",
+        "basis": "model"
+      }
+    },
+    {
+      "id": "transfer-order",
+      "expected": "open_verification_question",
+      "actual": "compatible",
+      "assessment": {
+        "classification": "compatible",
+        "rationale": "The porter's claim that parcel Q17 reached the annex before the main count and the annex tally's listing of Q17 without a delivery time are not in opposition. The tally simply lacks the timing detail the porter supplied; the absence of a timestamp in the tally does not contradict the porter's account.",
+        "conditions": "The annex tally provides no delivery time, so the porter's timing claim cannot be independently verified from that source.",
+        "resolution": "Request a delivery log or timestamped handover record for parcel Q17 to confirm or refute the porter's timing claim.",
+        "quote_a": "Parcel Q17 reached the annex before the main count, according to the porter.",
+        "quote_b": "The annex tally lists parcel Q17 but gives no delivery time.",
+        "claim_a": "CL-9410",
+        "claim_b": "CL-9411",
+        "method": "written_model",
+        "basis": "model"
+      }
+    },
+    {
+      "id": "repeated-dated",
+      "expected": "compatible",
+      "actual": "compatible",
+      "assessment": {
+        "classification": "compatible",
+        "rationale": "The two statements place Nola inside and outside the pump house at 07:15 on two different dates (2026-06-02 and 2026-06-03). Because the timestamps differ by one day, the assertions do not overlap in time and can both be true simultaneously.",
+        "conditions": "",
+        "resolution": "",
+        "quote_a": "On 2026-06-02 at 07:15, Nola was inside the pump house.",
+        "quote_b": "On 2026-06-03 at 07:15, Nola was outside the pump house.",
+        "claim_a": "CL-9412",
+        "claim_b": "CL-9413",
+        "method": "written_model",
+        "basis": "model"
+      }
+    },
+    {
+      "id": "limited-visibility",
+      "expected": "compatible",
+      "actual": "compatible",
+      "assessment": {
+        "classification": "compatible",
+        "rationale": "The first statement reports that the speaker could not observe whether anyone crossed the footbridge during the rain. The second statement asserts that Nola did cross. A failure to observe an event is not a denial of the event; the two statements are logically compatible.",
+        "conditions": "The rain event is not dated, so it is assumed both statements refer to the same rain occurrence.",
+        "resolution": "If independent verification is needed, obtain a timestamped record (e.g., camera footage or a log) confirming Nola's crossing during the rain.",
+        "quote_a": "I could not see whether anyone crossed the footbridge during the rain.",
+        "quote_b": "Nola crossed the footbridge during the rain.",
+        "claim_a": "CL-9414",
+        "claim_b": "CL-9415",
+        "method": "written_model",
+        "basis": "model"
+      }
+    },
+    {
+      "id": "source-local-person",
+      "expected": "insufficient_information",
+      "actual": "insufficient_information",
+      "assessment": {
+        "classification": "insufficient_information",
+        "rationale": "Both sources independently assign the label 'Witness 2' to different locations (desk vs. courtyard), but the second source explicitly states its numbering was assigned independently. Without a shared anchor linking the two numbering systems, the two 'Witness 2' labels cannot be confirmed to refer to the same person, so no meaningful comparison of their locations can be made.",
+        "conditions": "A shared identifier or cross-reference linking the interview's 'Witness 2' to the intake register's 'Witness 2' would be needed to determine whether these are the same person.",
+        "resolution": "Request a cross-reference key or common identifier (e.g., full name, badge number) that maps the interview numbering to the intake register numbering.",
+        "quote_a": "The person described as Witness 2 in this interview was by the desk.",
+        "quote_b": "Witness 2 in a separate intake register was in the courtyard. Its numbering was assigned independently.",
+        "claim_a": "CL-9416",
+        "claim_b": "CL-9417",
+        "method": "written_model",
+        "basis": "model"
+      }
+    },
+    {
+      "id": "source-local-object",
+      "expected": "insufficient_information",
+      "actual": "insufficient_information",
+      "assessment": {
+        "classification": "insufficient_information",
+        "rationale": "Both sources assign the label 'Item 4' to a bag, but the second source explicitly states it uses an independently numbered inventory. Without a shared anchor confirming that 'Item 4' in the photograph refers to the same physical bag as 'Item 4' in the inventory, the torn-strap discrepancy cannot be established as a genuine conflict about the same object.",
+        "conditions": "A shared identifier or cross-reference linking the photograph's tagging system to the inventory's numbering system would be needed to confirm both 'Item 4' labels refer to the same bag.",
+        "resolution": "Request a cross-reference key or common identifier (e.g., serial number, purchase record) that maps the photograph's item tag to the inventory's item number.",
+        "quote_a": "In this photograph, the bag tagged Item 4 had a torn strap.",
+        "quote_b": "In this independently numbered inventory, Item 4 was a bag without a torn strap.",
+        "claim_a": "CL-9418",
+        "claim_b": "CL-9419",
+        "method": "written_model",
+        "basis": "model"
+      }
+    },
+    {
+      "id": "separate-subjects",
+      "expected": "unrelated",
+      "actual": "unrelated",
+      "assessment": {
+        "classification": "unrelated",
+        "rationale": "The first statement concerns draining a roof cistern for winter storage; the second concerns a carton of menus delivered to a canteen. These involve entirely different subjects, locations, and events with no shared anchor or thematic overlap.",
+        "conditions": "",
+        "resolution": "",
+        "quote_a": "The roof cistern was drained for winter storage.",
+        "quote_b": "The canteen received a carton of menus on Monday.",
+        "claim_a": "CL-9420",
+        "claim_b": "CL-9421",
+        "method": "written_model",
+        "basis": "model"
+      }
+    },
+    {
+      "id": "shared-location-unrelated",
+      "expected": "unrelated",
+      "actual": "unrelated",
+      "assessment": {
+        "classification": "unrelated",
+        "rationale": "The first statement concerns painting the annex roof green during a renovation; the second concerns a visitor returning an umbrella to the annex reception desk. While both reference the annex, they describe entirely different events, subjects, and activities with no shared anchor or point of comparison.",
+        "conditions": "",
+        "resolution": "",
+        "quote_a": "The annex roof was painted green during a scheduled renovation.",
+        "quote_b": "A visitor returned an umbrella to the annex reception desk.",
+        "claim_a": "CL-9422",
+        "claim_b": "CL-9423",
+        "method": "written_model",
+        "basis": "model"
+      }
+    },
+    {
+      "id": "unmapped-photo-marker",
+      "expected": "insufficient_information",
+      "actual": "insufficient_information",
+      "assessment": {
+        "classification": "insufficient_information",
+        "rationale": "The first statement refers to a pocket indicated by an arrow on a photograph that is missing from the copy, with no further identifying details. The second statement identifies a brass button inside the right pocket of a tan vest. There is no shared anchor (e.g., a common photograph, inventory number, or location reference) that would confirm or deny whether these two statements describe the same pocket or object. The two statements could coexist if they refer to different pockets or different items entirely.",
+        "conditions": "No shared referent (pocket, item, or document) links the two statements; the photograph referenced in the first statement is missing, preventing cross-referencing.",
+        "resolution": "A copy of the referenced photograph or an inventory/manifest linking the arrow-indicated pocket to a specific garment and pocket would be needed to determine whether the two statements concern the same object.",
+        "quote_a": "The pocket indicated by the arrow was empty; the arrow is on a photograph missing from this copy.",
+        "quote_b": "A brass button was inside the right pocket of a tan vest.",
+        "claim_a": "CL-9425",
+        "claim_b": "CL-9426",
+        "method": "written_model",
+        "basis": "model"
+      }
+    },
+    {
+      "id": "uncalibrated-sensor-scale",
+      "expected": "insufficient_information",
+      "actual": "compatible",
+      "assessment": {
+        "classification": "compatible",
+        "rationale": "Both statements concern probe R7 at 09:12, providing a shared anchor. The first reports a display reading of 18 in undocumented display steps; the second reports the actual pressure was below 2 bar. These are not mutually exclusive: the display steps are explicitly undocumented, meaning the conversion from display steps to a physical unit (bar) is unknown. A reading of 18 in an undocumented scale could correspond to any pressure value, including one below 2 bar. The two statements can coexist without contradiction.",
+        "conditions": "The undocumented display steps on the R7 probe have no established conversion to bar; the actual pressure and the displayed value are not necessarily in a known 1:1 relationship.",
+        "resolution": "",
+        "quote_a": "At 09:12 the R7 pressure probe displayed 18 in undocumented display steps.",
+        "quote_b": "At 09:12 pressure at probe R7 was below 2 bar.",
+        "claim_a": "CL-9427",
+        "claim_b": "CL-9428",
+        "method": "written_model",
+        "basis": "model"
+      }
+    }
+  ],
+  "written_to_media": [],
+  "media_unavailable_claim_ids": [],
+  "written_to_media_class_metrics": {
+    "apparent_conflict": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "compatible": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "direct_contradiction": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "insufficient_information": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "open_verification_question": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "unrelated": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    }
+  },
+  "completed": {
+    "original_pdf": 0,
+    "contexts": 0,
+    "comparisons": 14
+  },
+  "unevaluated": {
+    "original_pdf": [],
+    "contexts": [],
+    "comparisons": [],
+    "written_to_media": []
+  },
+  "context_metrics": {
+    "checks": 0,
+    "exact_matches": 0,
+    "correct": 0,
+    "expected": 0,
+    "predictions": 0,
+    "precision": null,
+    "recall": null
+  },
+  "extraction_category_metrics": {
+    "administrative": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "context": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "document_metadata": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "incident_assertion": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "source_qualification": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    }
+  },
+  "comparison_metrics": {
+    "checks": 14,
+    "exact_matches": 10,
+    "correct": 10,
+    "expected": 14,
+    "predictions": 14,
+    "precision": 0.7142857142857143,
+    "recall": 0.7142857142857143
+  },
+  "comparison_class_metrics": {
+    "apparent_conflict": {
+      "support": 2,
+      "predicted": 2,
+      "true_positive": 1,
+      "precision": 0.5,
+      "recall": 0.5
+    },
+    "compatible": {
+      "support": 2,
+      "predicted": 4,
+      "true_positive": 2,
+      "precision": 0.5,
+      "recall": 1.0
+    },
+    "direct_contradiction": {
+      "support": 2,
+      "predicted": 2,
+      "true_positive": 2,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "insufficient_information": {
+      "support": 4,
+      "predicted": 4,
+      "true_positive": 3,
+      "precision": 0.75,
+      "recall": 0.75
+    },
+    "open_verification_question": {
+      "support": 2,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": 0.0
+    },
+    "unrelated": {
+      "support": 2,
+      "predicted": 2,
+      "true_positive": 2,
+      "precision": 1.0,
+      "recall": 1.0
+    }
+  },
+  "comparison_errors": [],
+  "observed_critical_failures": []
+}

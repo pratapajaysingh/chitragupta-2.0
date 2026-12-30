@@ -1,0 +1,1037 @@
+{
+  "stage": "all",
+  "cohort": "held-out",
+  "label_version": "held-out-20261230-v1",
+  "fixture_revision": null,
+  "fixture_sha256": {
+    "labels": "a8d2fc50752c682f6fed252ee4c69a5e8dc49a0bf2a0e713f4f295f03713bf0f",
+    "window_replay": "251d71506ee3d6252272444b20f37a524d94bb104d3c57060b5594d971032c89"
+  },
+  "withheld_window_replay": [
+    {
+      "id": "window-meridiem-interior",
+      "provider_classified": true,
+      "expected": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      },
+      "live_actual": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      },
+      "fallback_actual": null,
+      "error": null
+    },
+    {
+      "id": "window-zone-interior",
+      "provider_classified": true,
+      "expected": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      },
+      "live_actual": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      },
+      "fallback_actual": null,
+      "error": null
+    },
+    {
+      "id": "window-zone-offset",
+      "provider_classified": true,
+      "expected": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      },
+      "live_actual": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      },
+      "fallback_actual": null,
+      "error": null
+    }
+  ],
+  "model": "qwen/qwen4-35b-a3b",
+  "stage_timeout": 145,
+  "endpoint_host": "integrate.api.nvidia.com",
+  "stage_deadlines": [],
+  "seconds": 180.707,
+  "calls": [
+    {
+      "stage": "extraction",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 2042,
+      "case_ids": [
+        "label-metadata-en",
+        "scope-en",
+        "incident-es",
+        "context-es"
+      ],
+      "request": 1,
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 600,
+        "prompt_tokens": 444,
+        "total_tokens": 1044,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "raw_response": {
+        "id": "chatcmpl-9cb88209-9dd6-4d16-8713-244448593217",
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "content": "```json\n{\n  \"items\": [\n    {\n      \"index\": 0,\n      \"entities\": [\n        {\"type\": \"place\", \"value\": \"North Annex\"}\n      ],\n      \"roles\": [],\n      \"semantics\": {\n        \"category\": \"document_metadata\",\n        \"subject\": \"North Annex intake log\",\n        \"predicate\": null,\n        \"object\": null,\n        \"location\": \"North Annex\",\n        \"temporal_expression\": null\n      },\n      \"qualifiers\": []\n    },\n    {\n      \"index\": 1,\n      \"entities\": [\n        {\"type\": \"device\", \"value\": \"test strip\"}\n      ],\n      \"roles\": [],\n      \"semantics\": {\n        \"category\": \"source_qualification\",\n        \"subject\": null,\n        \"predicate\": \"cannot confirm\",\n        \"object\": \"whether the test strip had a serial number\",\n        \"location\": null,\n        \"temporal_expression\": null\n      },\n      \"qualifiers\": [\"cannot confirm\"],\n      \"observation\": {\n        \"type\": \"non_observation\",\n        \"polarity\": \"unknown\",\n        \"quote\": \"I cannot confirm whether the test strip had a serial number.\"\n      }\n    },\n    {\n      \"index\": 2,\n      \"entities\": [\n        {\"type\": \"person\", \"value\": \"Inés\"},\n        {\"type\": \"place\", \"value\": \"compuerta norte\"}\n      ],\n      \"roles\": [\n        {\"entity\": \"Inés\", \"role\": \"agent\"}\n      ],\n      \"semantics\": {\n        \"category\": \"incident_assertion\",\n        \"subject\": \"Inés\",\n        \"predicate\": \"cerró\",\n        \"object\": \"la compuerta norte\",\n        \"location\": null,\n        \"temporal_expression\": \"09:38\"\n      },\n      \"qualifiers\": [],\n      \"observation\": {\n        \"type\": \"firsthand_account\",\n        \"polarity\": \"affirmative\",\n        \"quote\": \"Inés cerró la compuerta norte.\"\n      }\n    },\n    {\n      \"index\": 3,\n      \"entities\": [],\n      \"roles\": [],\n      \"semantics\": {\n        \"category\": \"source_qualification\",\n        \"subject\": \"Este ejemplo\",\n        \"predicate\": \"es ficticio\",\n        \"object\": null,\n        \"location\": null,\n        \"temporal_expression\": null\n      },\n      \"qualifiers\": [\"ficticio\", \"material de formación\"]\n    }\n  ]\n}\n```",
+              "role": "assistant"
+            }
+          }
+        ],
+        "created": 1798640836,
+        "model": "qwen/qwen4-35b-a3b",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 600,
+          "prompt_tokens": 444,
+          "total_tokens": 1044,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "seconds": 18.803
+    },
+    {
+      "stage": "extraction",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1758,
+      "case_ids": [
+        "task-admin-en"
+      ],
+      "request": 2,
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 144,
+        "prompt_tokens": 401,
+        "total_tokens": 545,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "raw_response": {
+        "id": "chatcmpl-488d7f0b-c8bd-4dc7-8274-dead7270150d",
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "content": "```json\n{\n  \"claim_type\": \"statement\",\n  \"when\": null,\n  \"confidence\": 0.85,\n  \"entities\": [],\n  \"roles\": [],\n  \"semantics\": {\n    \"category\": \"administrative\",\n    \"subject\": null,\n    \"predicate\": \"File this worksheet with the next quarterly archive shipment\",\n    \"object\": \"this worksheet\",\n    \"location\": null,\n    \"temporal_expression\": \"17:00\",\n    \"qualifiers\": [\"recorded_at: 17:00\"]\n  },\n  \"observation\": null\n}\n```",
+              "role": "assistant"
+            }
+          }
+        ],
+        "created": 1798640844,
+        "model": "qwen/qwen4-35b-a3b",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 144,
+          "prompt_tokens": 401,
+          "total_tokens": 545,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "seconds": 7.951
+    },
+    {
+      "stage": "extraction",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1739,
+      "case_ids": [
+        "incident-en"
+      ],
+      "request": 3,
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 215,
+        "prompt_tokens": 405,
+        "total_tokens": 620,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "raw_response": {
+        "id": "chatcmpl-2ef5aaf3-a806-4173-ac65-6a171b247a53",
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "content": "```json\n{\n  \"claim_type\": \"statement\",\n  \"when\": \"T17:00:00\",\n  \"confidence\": 0.85,\n  \"entities\": [\n    {\"type\": \"device\", \"value\": \"valve R3\"}\n  ],\n  \"roles\": [],\n  \"semantics\": {\n    \"category\": \"incident_assertion\",\n    \"subject\": \"The technician\",\n    \"predicate\": \"replaced\",\n    \"object\": \"valve R3\",\n    \"location\": null,\n    \"temporal_expression\": \"18:27\",\n    \"qualifiers\": [\"recorded_at: 17:00\"]\n  },\n  \"observation\": {\n    \"type\": \"reported_observation\",\n    \"polarity\": \"affirmative\",\n    \"quote\": \"The technician replaced valve R3 at 18:27.\"\n  }\n}\n```",
+              "role": "assistant"
+            }
+          }
+        ],
+        "created": 1798640865,
+        "model": "qwen/qwen4-35b-a3b",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 215,
+          "prompt_tokens": 405,
+          "total_tokens": 620,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "seconds": 20.677
+    },
+    {
+      "stage": "extraction",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1752,
+      "case_ids": [
+        "admin-es"
+      ],
+      "request": 4,
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 137,
+        "prompt_tokens": 403,
+        "total_tokens": 540,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "raw_response": {
+        "id": "chatcmpl-5d6f6fe4-ca33-412d-ba7d-13b854b78b9a",
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "content": "```json\n{\n  \"claim_type\": \"statement\",\n  \"when\": null,\n  \"confidence\": 0.85,\n  \"entities\": [],\n  \"roles\": [],\n  \"semantics\": {\n    \"category\": \"administrative\",\n    \"subject\": null,\n    \"predicate\": \"Envíe\",\n    \"object\": \"una copia de este formulario\",\n    \"location\": \"el archivo central\",\n    \"temporal_expression\": \"17:00\",\n    \"qualifiers\": [\"al archivo central\"]\n  },\n  \"observation\": null\n}\n```",
+              "role": "assistant"
+            }
+          }
+        ],
+        "created": 1798640871,
+        "model": "qwen/qwen4-35b-a3b",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 137,
+          "prompt_tokens": 403,
+          "total_tokens": 540,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "seconds": 6.136
+    },
+    {
+      "stage": "extraction",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1758,
+      "case_ids": [
+        "scope-es"
+      ],
+      "request": 5,
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 196,
+        "prompt_tokens": 403,
+        "total_tokens": 599,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "raw_response": {
+        "id": "chatcmpl-6abe4802-cfb1-4ef1-9b84-d62f8ce2dc1a",
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "content": "```json\n{\n  \"claim_type\": \"statement\",\n  \"when\": null,\n  \"confidence\": 0.92,\n  \"entities\": [\n    {\"type\": \"device\", \"value\": \"el indicador\"}\n  ],\n  \"roles\": [],\n  \"semantics\": {\n    \"category\": \"source_qualification\",\n    \"subject\": null,\n    \"predicate\": \"No puedo confirmar\",\n    \"object\": \"si el indicador mostraba la lectura final\",\n    \"location\": null,\n    \"temporal_expression\": \"17:00\",\n    \"qualifiers\": [\"No puedo confirmar\"]\n  },\n  \"observation\": {\n    \"type\": \"non_observation\",\n    \"polarity\": \"unknown\",\n    \"quote\": \"No puedo confirmar si el indicador mostraba la lectura final.\"\n  }\n}\n```",
+              "role": "assistant"
+            }
+          }
+        ],
+        "created": 1798640875,
+        "model": "qwen/qwen4-35b-a3b",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 196,
+          "prompt_tokens": 403,
+          "total_tokens": 599,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "seconds": 4.295
+    },
+    {
+      "stage": "extraction",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1748,
+      "case_ids": [
+        "window-meridiem-interior"
+      ],
+      "request": 6,
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 245,
+        "prompt_tokens": 413,
+        "total_tokens": 658,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "raw_response": {
+        "id": "chatcmpl-2902229d-d097-415d-bb91-4a1147d6e62b",
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "content": "```json\n{\n  \"claim_type\": \"statement\",\n  \"when\": null,\n  \"confidence\": 0.92,\n  \"entities\": [\n    {\"type\": \"device\", \"value\": \"latch\"}\n  ],\n  \"roles\": [\n    {\"entity\": \"latch\", \"role\": \"object checked\"}\n  ],\n  \"semantics\": {\n    \"category\": \"incident_assertion\",\n    \"subject\": null,\n    \"predicate\": \"checked\",\n    \"object\": \"latch\",\n    \"location\": null,\n    \"temporal_expression\": \"between 11:40 p.m. and 12:15\",\n    \"qualifiers\": [\"between 11:40 p.m. and 12:15\"]\n  },\n  \"observation\": {\n    \"type\": \"reported_observation\",\n    \"polarity\": \"affirmative\",\n    \"quote\": \"The latch was checked between 11:40 p.m. and 12:15.\"\n  }\n}\n```",
+              "role": "assistant"
+            }
+          }
+        ],
+        "created": 1798640884,
+        "model": "qwen/qwen4-35b-a3b",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 245,
+          "prompt_tokens": 413,
+          "total_tokens": 658,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "seconds": 9.202
+    },
+    {
+      "stage": "extraction",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1735,
+      "case_ids": [
+        "window-zone-interior"
+      ],
+      "request": 7,
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 242,
+        "prompt_tokens": 404,
+        "total_tokens": 646,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "raw_response": {
+        "id": "chatcmpl-02e29d79-754c-400a-942d-d6fc7f7db368",
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "content": "```json\n{\n  \"claim_type\": \"statement\",\n  \"when\": null,\n  \"confidence\": 0.92,\n  \"entities\": [\n    {\"type\": \"place\", \"value\": \"The locker\"}\n  ],\n  \"roles\": [\n    {\"entity\": \"The locker\", \"role\": \"subject of state assertion\"}\n  ],\n  \"semantics\": {\n    \"category\": \"incident_assertion\",\n    \"subject\": \"The locker\",\n    \"predicate\": \"was closed\",\n    \"object\": null,\n    \"location\": null,\n    \"temporal_expression\": \"from 06:40 CET to 07:25\",\n    \"qualifiers\": [\"from 06:40 CET to 07:25\"]\n  },\n  \"observation\": {\n    \"type\": \"firsthand_account\",\n    \"polarity\": \"affirmative\",\n    \"quote\": \"The locker was closed from 06:40 CET to 07:25.\"\n  }\n}\n```",
+              "role": "assistant"
+            }
+          }
+        ],
+        "created": 1798640904,
+        "model": "qwen/qwen4-35b-a3b",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 242,
+          "prompt_tokens": 404,
+          "total_tokens": 646,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "seconds": 19.457
+    },
+    {
+      "stage": "extraction",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1742,
+      "case_ids": [
+        "window-zone-offset"
+      ],
+      "request": 8,
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 259,
+        "prompt_tokens": 415,
+        "total_tokens": 674,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "raw_response": {
+        "id": "chatcmpl-51828177-d7e6-482d-a0ce-09b885e9976f",
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "content": "```json\n{\n  \"claim_type\": \"statement\",\n  \"when\": \"T17:00\",\n  \"confidence\": 0.92,\n  \"entities\": [\n    {\"type\": \"place\", \"value\": \"The ramp\"}\n  ],\n  \"roles\": [\n    {\"entity\": \"The ramp\", \"role\": \"subject of closure\"}\n  ],\n  \"semantics\": {\n    \"category\": \"incident_assertion\",\n    \"subject\": \"The ramp\",\n    \"predicate\": \"was closed\",\n    \"object\": null,\n    \"location\": null,\n    \"temporal_expression\": \"from 15:10+0200 to 16:20\",\n    \"qualifiers\": [\"from 15:10+0200 to 16:20\"]\n  },\n  \"observation\": {\n    \"type\": \"firsthand_account\",\n    \"polarity\": \"affirmative\",\n    \"quote\": \"The ramp was closed from 15:10+0200 to 16:20.\"\n  }\n}\n```",
+              "role": "assistant"
+            }
+          }
+        ],
+        "created": 1798640919,
+        "model": "qwen/qwen4-35b-a3b",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 259,
+          "prompt_tokens": 415,
+          "total_tokens": 674,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "seconds": 15.351
+    },
+    {
+      "stage": "comparison",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 3626,
+      "case_ids": [
+        "weir-height",
+        "service-key",
+        "airlock-span",
+        "pallet-denominator"
+      ],
+      "request": 9,
+      "status": "TimeoutError",
+      "http_status": null,
+      "cause": "CancelledError",
+      "errno": null,
+      "seconds": 29.502
+    },
+    {
+      "stage": "comparison",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 2844,
+      "case_ids": [
+        "scheduled-lamp",
+        "filtered-list"
+      ],
+      "request": 10,
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 333,
+        "prompt_tokens": 578,
+        "total_tokens": 911,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "raw_response": {
+        "id": "chatcmpl-c710a4eb-2c39-447a-8cd7-0c9b638b9d5d",
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "content": "```json\n{\n  \"P0\": {\n    \"classification\": \"compatible\",\n    \"description\": \"Both statements concern the same lamp L2 on the same date (2026-11-18). The first records a scheduled replacement time (07:30) and the second records the actual replacement time (07:49). A 19-minute difference between a scheduled time and an actual completion time is a normal operational variance and does not constitute a contradiction.\",\n    \"conditions\": \"\",\n    \"resolution\": \"\",\n    \"quote_a\": \"Lamp L2 was scheduled for replacement on 2026-11-18 at 07:30.\",\n    \"quote_b\": \"The mechanic replaced lamp L2 on 2026-11-18 at 07:49.\"\n  },\n  \"P1\": {\n    \"classification\": \"compatible\",\n    \"description\": \"Both statements reference the same shipment AX2 manifest. The first gives the total item count (12) and the second gives a subset count (7 refrigerated items). A subset being smaller than the whole is logically consistent; 7 refrigerated items out of 12 total is a perfectly coherent breakdown.\",\n    \"conditions\": \"\",\n    \"resolution\": \"\",\n    \"quote_a\": \"The full manifest for shipment AX2 lists 12 items.\",\n    \"quote_b\": \"The refrigerated subset of the same AX2 manifest lists 7 items.\"\n  }\n}\n```",
+              "role": "assistant"
+            }
+          }
+        ],
+        "created": 1798640962,
+        "model": "qwen/qwen4-35b-a3b",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 333,
+          "prompt_tokens": 578,
+          "total_tokens": 911,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "seconds": 13.695
+    },
+    {
+      "stage": "comparison",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 2878,
+      "case_ids": [
+        "different-checks",
+        "density-scale"
+      ],
+      "request": 11,
+      "status": "TimeoutError",
+      "http_status": null,
+      "cause": "CancelledError",
+      "errno": null,
+      "seconds": 29.502
+    }
+  ],
+  "reported_tokens": {
+    "prompt_tokens": 3866,
+    "completion_tokens": 2371,
+    "total_tokens": 6237
+  },
+  "successful_calls": 9,
+  "request_limit": 18,
+  "max_completion_tokens_per_request": 1500,
+  "selected_case_ids": [],
+  "request_timeout": 30,
+  "halt": "Repeated provider request timeouts",
+  "cumulative_requests": 11,
+  "cumulative_timeouts": 2,
+  "original_pdf": [],
+  "contexts": [
+    {
+      "id": "label-metadata-en",
+      "provider_classified": true,
+      "expected": {
+        "category": "document_metadata",
+        "source_excerpt": "Document title: North Annex intake log."
+      },
+      "live_actual": {
+        "category": "document_metadata",
+        "source_excerpt": "Document title: North Annex intake log."
+      },
+      "fallback_actual": null,
+      "error": null
+    },
+    {
+      "id": "task-admin-en",
+      "provider_classified": true,
+      "expected": {
+        "category": "administrative",
+        "recording_time": "17:00",
+        "source_excerpt": "File this worksheet with the next quarterly archive shipment."
+      },
+      "live_actual": {
+        "category": "administrative",
+        "recording_time": "17:00",
+        "source_excerpt": "File this worksheet with the next quarterly archive shipment."
+      },
+      "fallback_actual": null,
+      "error": null
+    },
+    {
+      "id": "incident-en",
+      "provider_classified": true,
+      "expected": {
+        "category": "incident_assertion",
+        "event_time": "18:27",
+        "source_excerpt": "The technician replaced valve R3 at 18:27."
+      },
+      "live_actual": {
+        "category": "incident_assertion",
+        "event_time": "18:27",
+        "source_excerpt": "The technician replaced valve R3 at 18:27."
+      },
+      "fallback_actual": null,
+      "error": null
+    },
+    {
+      "id": "scope-en",
+      "provider_classified": true,
+      "expected": {
+        "category": "source_qualification",
+        "event_time": null,
+        "source_excerpt": "I cannot confirm whether the test strip had a serial number."
+      },
+      "live_actual": {
+        "category": "source_qualification",
+        "event_time": null,
+        "source_excerpt": "I cannot confirm whether the test strip had a serial number."
+      },
+      "fallback_actual": null,
+      "error": null
+    },
+    {
+      "id": "incident-es",
+      "provider_classified": true,
+      "expected": {
+        "category": "incident_assertion",
+        "event_time": "09:38",
+        "source_excerpt": "A las 09:38, Inés cerró la compuerta norte."
+      },
+      "live_actual": {
+        "category": "incident_assertion",
+        "event_time": "09:38",
+        "source_excerpt": "A las 09:38, Inés cerró la compuerta norte."
+      },
+      "fallback_actual": null,
+      "error": null
+    },
+    {
+      "id": "admin-es",
+      "provider_classified": true,
+      "expected": {
+        "category": "administrative",
+        "recording_time": "17:00",
+        "source_excerpt": "Envíe una copia de este formulario al archivo central."
+      },
+      "live_actual": {
+        "category": "administrative",
+        "recording_time": "17:00",
+        "source_excerpt": "Envíe una copia de este formulario al archivo central."
+      },
+      "fallback_actual": null,
+      "error": null
+    },
+    {
+      "id": "context-es",
+      "provider_classified": true,
+      "expected": {
+        "category": "context",
+        "event_time": null,
+        "source_excerpt": "Este ejemplo es ficticio y se utiliza como material de formación."
+      },
+      "live_actual": {
+        "category": "source_qualification",
+        "event_time": null,
+        "source_excerpt": "Este ejemplo es ficticio y se utiliza como material de formación."
+      },
+      "fallback_actual": null,
+      "error": null
+    },
+    {
+      "id": "scope-es",
+      "provider_classified": true,
+      "expected": {
+        "category": "source_qualification",
+        "event_time": null,
+        "source_excerpt": "No puedo confirmar si el indicador mostraba la lectura final."
+      },
+      "live_actual": {
+        "category": "source_qualification",
+        "event_time": null,
+        "source_excerpt": "No puedo confirmar si el indicador mostraba la lectura final."
+      },
+      "fallback_actual": null,
+      "error": null
+    }
+  ],
+  "comparisons": [
+    {
+      "id": "weir-height",
+      "expected": "direct_contradiction",
+      "actual": null,
+      "assessment": null
+    },
+    {
+      "id": "service-key",
+      "expected": "direct_contradiction",
+      "actual": null,
+      "assessment": null
+    },
+    {
+      "id": "airlock-span",
+      "expected": "apparent_conflict",
+      "actual": null,
+      "assessment": null
+    },
+    {
+      "id": "pallet-denominator",
+      "expected": "apparent_conflict",
+      "actual": null,
+      "assessment": null
+    },
+    {
+      "id": "relay-readback",
+      "expected": "open_verification_question",
+      "actual": null,
+      "assessment": null
+    },
+    {
+      "id": "badge-upload",
+      "expected": "open_verification_question",
+      "actual": null,
+      "assessment": null
+    },
+    {
+      "id": "mold-batch",
+      "expected": "open_verification_question",
+      "actual": null,
+      "assessment": null
+    },
+    {
+      "id": "firma-secuencia",
+      "expected": "open_verification_question",
+      "actual": null,
+      "assessment": null
+    },
+    {
+      "id": "scheduled-lamp",
+      "expected": "compatible",
+      "actual": "compatible",
+      "assessment": {
+        "classification": "compatible",
+        "rationale": "Both statements concern the same lamp L2 on the same date (2026-11-18). The first records a scheduled replacement time (07:30) and the second records the actual replacement time (07:49). A 19-minute difference between a scheduled time and an actual completion time is a normal operational variance and does not constitute a contradiction.",
+        "conditions": "",
+        "resolution": "",
+        "quote_a": "Lamp L2 was scheduled for replacement on 2026-11-18 at 07:30.",
+        "quote_b": "The mechanic replaced lamp L2 on 2026-11-18 at 07:49.",
+        "claim_a": "CL-9716",
+        "claim_b": "CL-9717",
+        "method": "written_model",
+        "basis": "model"
+      }
+    },
+    {
+      "id": "filtered-list",
+      "expected": "compatible",
+      "actual": "compatible",
+      "assessment": {
+        "classification": "compatible",
+        "rationale": "Both statements reference the same shipment AX2 manifest. The first gives the total item count (12) and the second gives a subset count (7 refrigerated items). A subset being smaller than the whole is logically consistent; 7 refrigerated items out of 12 total is a perfectly coherent breakdown.",
+        "conditions": "",
+        "resolution": "",
+        "quote_a": "The full manifest for shipment AX2 lists 12 items.",
+        "quote_b": "The refrigerated subset of the same AX2 manifest lists 7 items.",
+        "claim_a": "CL-9718",
+        "claim_b": "CL-9719",
+        "method": "written_model",
+        "basis": "model"
+      }
+    },
+    {
+      "id": "different-checks",
+      "expected": "compatible",
+      "actual": null,
+      "assessment": null
+    },
+    {
+      "id": "density-scale",
+      "expected": "insufficient_information",
+      "actual": null,
+      "assessment": null
+    },
+    {
+      "id": "independent-markers",
+      "expected": "insufficient_information",
+      "actual": null,
+      "assessment": null
+    },
+    {
+      "id": "crop-without-map",
+      "expected": "insufficient_information",
+      "actual": null,
+      "assessment": null
+    },
+    {
+      "id": "clock-without-origin",
+      "expected": "insufficient_information",
+      "actual": null,
+      "assessment": null
+    },
+    {
+      "id": "turbidity-payroll",
+      "expected": "unrelated",
+      "actual": null,
+      "assessment": null
+    },
+    {
+      "id": "same-roof",
+      "expected": "unrelated",
+      "actual": null,
+      "assessment": null
+    }
+  ],
+  "written_to_media": [
+    {
+      "id": "clip-counter",
+      "expected": "apparent_conflict",
+      "actual": null,
+      "assessment": null
+    },
+    {
+      "id": "clip-colour",
+      "expected": "compatible",
+      "actual": null,
+      "assessment": null
+    },
+    {
+      "id": "offscreen-pouch",
+      "expected": "open_verification_question",
+      "actual": null,
+      "assessment": null
+    },
+    {
+      "id": "clip-instrument",
+      "expected": "insufficient_information",
+      "actual": null,
+      "assessment": null
+    },
+    {
+      "id": "mixed-feeds",
+      "expected": "insufficient_information",
+      "actual": null,
+      "assessment": null
+    },
+    {
+      "id": "radio-garden",
+      "expected": "unrelated",
+      "actual": null,
+      "assessment": null
+    }
+  ],
+  "media_unavailable_claim_ids": [],
+  "written_to_media_class_metrics": {
+    "apparent_conflict": {
+      "support": 1,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": 0.0
+    },
+    "compatible": {
+      "support": 1,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": 0.0
+    },
+    "direct_contradiction": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "insufficient_information": {
+      "support": 2,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": 0.0
+    },
+    "open_verification_question": {
+      "support": 1,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": 0.0
+    },
+    "unrelated": {
+      "support": 1,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": 0.0
+    }
+  },
+  "completed": {
+    "original_pdf": 0,
+    "contexts": 8,
+    "comparisons": 2
+  },
+  "unevaluated": {
+    "original_pdf": [],
+    "contexts": [],
+    "comparisons": [
+      "weir-height",
+      "service-key",
+      "airlock-span",
+      "pallet-denominator",
+      "relay-readback",
+      "badge-upload",
+      "mold-batch",
+      "firma-secuencia",
+      "different-checks",
+      "density-scale",
+      "independent-markers",
+      "crop-without-map",
+      "clock-without-origin",
+      "turbidity-payroll",
+      "same-roof"
+    ],
+    "written_to_media": [
+      "clip-counter",
+      "clip-colour",
+      "offscreen-pouch",
+      "clip-instrument",
+      "mixed-feeds",
+      "radio-garden"
+    ]
+  },
+  "context_metrics": {
+    "checks": 23,
+    "exact_matches": 22,
+    "correct": 19,
+    "expected": 20,
+    "predictions": 20,
+    "precision": 0.95,
+    "recall": 0.95
+  },
+  "extraction_category_metrics": {
+    "administrative": {
+      "support": 2,
+      "predicted": 2,
+      "true_positive": 2,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "context": {
+      "support": 1,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": 0.0
+    },
+    "document_metadata": {
+      "support": 1,
+      "predicted": 1,
+      "true_positive": 1,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "incident_assertion": {
+      "support": 2,
+      "predicted": 2,
+      "true_positive": 2,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "source_qualification": {
+      "support": 2,
+      "predicted": 3,
+      "true_positive": 2,
+      "precision": 0.6666666666666666,
+      "recall": 1.0
+    }
+  },
+  "comparison_metrics": {
+    "checks": 17,
+    "exact_matches": 2,
+    "correct": 2,
+    "expected": 17,
+    "predictions": 2,
+    "precision": 1.0,
+    "recall": 0.11764705882352941
+  },
+  "comparison_class_metrics": {
+    "apparent_conflict": {
+      "support": 2,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": 0.0
+    },
+    "compatible": {
+      "support": 3,
+      "predicted": 2,
+      "true_positive": 2,
+      "precision": 1.0,
+      "recall": 0.6666666666666666
+    },
+    "direct_contradiction": {
+      "support": 2,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": 0.0
+    },
+    "insufficient_information": {
+      "support": 4,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": 0.0
+    },
+    "open_verification_question": {
+      "support": 4,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": 0.0
+    },
+    "unrelated": {
+      "support": 2,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": 0.0
+    }
+  },
+  "comparison_errors": [
+    "Comparison timeout after retry",
+    "Comparison timeout after retry",
+    "Incomplete comparison batch",
+    "Incomplete comparison batch",
+    "Incomplete comparison batch",
+    "Incomplete comparison batch"
+  ],
+  "observed_critical_failures": []
+}

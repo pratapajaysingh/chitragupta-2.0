@@ -1,72 +1,30 @@
 """Exercise independently authored labels with controlled structured responses."""
 import asyncio
-import csv
 import io
 import json
 from pathlib import Path
 
 import pytest
 from openpyxl import Workbook
-from pypdf import PdfReader, PdfWriter
-from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+from pypdf import PdfReader
 
-from app.agents import contradiction, extractor
+from app.agents import contradiction, extractor, media_review
 from app.agents.findings import investigation_leads, rank_leads
-from app.agents.timeline import approximate, expand_events, source_time, source_time_range
+from app.agents.timeline import ambiguous_time_window, approximate, expand_events, source_time, source_time_range
 from app.claim_semantics import extraction_context
+from scripts.acceptance_fixtures import artifact, synthetic_pdf
 
 LABELS = json.loads(Path("evaluation/acceptance_additional.json").read_text(encoding="utf-8"))
 ORIGINAL = json.loads(Path("evaluation/acceptance_labels.json").read_text(encoding="utf-8"))
 CONTINUATION = json.loads(Path("evaluation/20261230-open-acceptance/labels.json").read_text(encoding="utf-8"))
-CONTEXT_CASES = LABELS["context_cases"] + CONTINUATION["context_cases"]
-PAIRS = ORIGINAL["pair_cases"] + LABELS["pair_cases"] + CONTINUATION["pair_cases"]
+FOLLOWUP = json.loads(Path("evaluation/20261230-acceptance-followup/independent-labels.json")
+                      .read_text(encoding="utf-8"))
+HELD_OUT = json.loads(Path("evaluation/20261230-held-out/labels.json").read_text(encoding="utf-8"))
+CONTEXT_CASES = LABELS["context_cases"] + CONTINUATION["context_cases"] + FOLLOWUP["context_cases"]
+PAIRS = ORIGINAL["pair_cases"] + LABELS["pair_cases"] + CONTINUATION["pair_cases"] + HELD_OUT["pair_cases"]
 INVESTIGATIONS = LABELS["investigation_cases"]
 NEW_INVESTIGATIONS = json.loads(Path("evaluation/20261230-open-acceptance/investigations.json")
-                                .read_text(encoding="utf-8"))
-
-
-def synthetic_pdf(statement):
-    """Write a PDF text stream with explicit glyph-to-Unicode mappings."""
-    pdf = PdfWriter()
-    page = pdf.add_blank_page(width=650, height=100)
-    glyphs = {char: i for i, char in enumerate(dict.fromkeys(statement), start=1)}
-    mappings = "\n".join(f"<{code:02X}> <{char.encode('utf-16-be').hex()}>"
-                         for char, code in glyphs.items())
-    cmap = DecodedStreamObject()
-    cmap.set_data(f"{len(glyphs)} beginbfchar\n{mappings}\nendbfchar\n".encode("ascii"))
-    font = DictionaryObject({
-        NameObject("/Type"): NameObject("/Font"),
-        NameObject("/Subtype"): NameObject("/Type1"),
-        NameObject("/BaseFont"): NameObject("/Helvetica"),
-        NameObject("/ToUnicode"): pdf._add_object(cmap),
-    })
-    page[NameObject("/Resources")] = DictionaryObject({
-        NameObject("/Font"): DictionaryObject({NameObject("/F1"): font}),
-    })
-    stream = DecodedStreamObject()
-    encoded = "".join(f"{glyphs[char]:02X}" for char in statement)
-    stream.set_data(f"BT /F1 10 Tf 20 50 Td <{encoded}> Tj ET".encode("ascii"))
-    page[NameObject("/Contents")] = stream
-    output = io.BytesIO()
-    pdf.write(output)
-    return output.getvalue()
-
-
-def artifact(case):
-    statement = case["text"].removeprefix("statement: ")
-    if case["format"] == "csv":
-        output = io.StringIO(newline="")
-        csv.writer(output).writerows([("recorded_at", "statement"), ("17:00", statement)])
-        return output.getvalue().encode("utf-8-sig"), statement
-    if case["format"] == "xlsx":
-        book = Workbook()
-        book.active.title = "Witness entries"
-        book.active.append([statement])
-        output = io.BytesIO()
-        book.save(output)
-        book.close()
-        return output.getvalue(), statement
-    return synthetic_pdf(statement), statement
+                                .read_text(encoding="utf-8")) + FOLLOWUP["investigation_cases"] + HELD_OUT["investigation_cases"]
 
 
 # Controlled semantic annotations exercise source grounding, not provider accuracy.
@@ -123,6 +81,84 @@ def test_labelled_extraction_context(case):
                                      for event in events})
             assert actual == expected["time_range"]
             assert window["expression"] in statement
+
+
+@pytest.mark.parametrize("statement", [
+    "The tank was isolated from 06:10 UTC+05:30 to 07:00.",
+    "The tank was isolated from 06:10 to 07:00 +05:30.",
+    "The tank was isolated from 06:10 -05:30 to 07:00.",
+    "The tank was isolated from 06:10 to 07:00 -05:30.",
+    "The tank was isolated between 06:10 Europe/Paris and 07:00.",
+    "The tank was isolated from 06:10 on 3-4-26 to 07:00.",
+    "The tank was isolated between 6:10 p. m. and 7:00.",
+    "At 05:55 the latch moved. The tank was isolated from 06:10 to 07:00 GMT.",
+])
+def test_clock_window_scope_blocks_inferred_event_times(statement):
+    assert ambiguous_time_window(statement)
+    assert source_time(statement) is None
+    assert source_time_range(statement) is None
+    assert expand_events(dict(text=statement, when="06:10", source_ref="page 1")) == []
+
+
+@pytest.mark.parametrize(("statement", "when"), [
+    ("The valve moved at 07:15.", "07:15"),
+    ("The valve moved at 7:15 p.m.", "7:15"),
+    ("The valve moved on 2026-10-04 at 07:15.", "2026-10-04T07:15"),
+    ("The valve moved at 2026-10-04T07:15+02:30.", "2026-10-04T07:15+02:30"),
+    ("recorded_at: 17:00 | statement: The valve moved at 07:15 UTC.", "07:15"),
+])
+def test_single_timestamp_source_time_is_preserved(statement, when):
+    assert not ambiguous_time_window(statement)
+    assert source_time(statement) == when
+
+
+def test_spaced_dash_clock_window_keeps_two_endpoints():
+    statement = "The gate was closed from 08:00 -09:00."
+    window = source_time_range(statement)
+    assert window == dict(start="08:00", end="09:00", expression="from 08:00 -09:00")
+    events = expand_events(dict(text=statement, when="08:00", source_ref="page 1"))
+    assert [(event["when"], event["time_range_boundary"]) for event in events] == [
+        ("08:00", "start"), ("09:00", "end"),
+    ]
+
+
+@pytest.mark.parametrize("statement", [
+    "The gate was shut between 11:40 p.m. and 12:15.",
+    "The gate stayed shut between 5:10 p.m. and around 6:25.",
+    "The gate stayed shut between 6:10 p.m. and on 04/05/2026 at 7:00.",
+    "The gate was shut from 5:20 to 6:40 a. m.",
+])
+def test_pdf_meridiem_in_window_keeps_both_endpoints_in_excerpt(statement):
+    [row, next_row] = asyncio.run(extractor.extract_file(
+        "EV-0001", "pdf", synthetic_pdf(statement + " The guard filed a note.")))
+    assert row.source_excerpt == statement
+    assert source_time(row.text) is None
+    assert expand_events(dict(text=row.text, when="06:10", source_ref=row.source_ref)) == []
+    assert next_row.source_excerpt == "The guard filed a note."
+
+
+@pytest.mark.parametrize("case", HELD_OUT["media_pair_cases"], ids=lambda c: c["id"])
+def test_held_out_media_class_survives_validation(case, monkeypatch):
+    document, observation = case["a"], case["b"]
+
+    async def labelled_response(messages, **kwargs):
+        [media] = json.loads(messages[-1]["content"])["observations"]
+        return {"assessments": [{
+            "media_id": media["media_id"], "classification": case["classification"],
+            "written_quote": document["text"], "media_quote": observation["text"],
+            "anchor_quote": document["text"], "explanation": case["rubric"],
+            "conditions": "", "resolution": "",
+        }]}
+
+    monkeypatch.setattr(media_review.llm, "chat_json", labelled_response)
+    assessments, unavailable = [], []
+    flags = asyncio.run(media_review.compare_written_claim(
+        document, [observation], unavailable, assessments=assessments))
+    assert unavailable == []
+    [assessment] = assessments
+    assert assessment["claim_b"] == observation["claim_id"]
+    assert assessment["classification"] == case["classification"]
+    assert bool(flags) == (case["classification"] in {"open_verification_question", "apparent_conflict"})
 
 
 def test_all_six_labelled_classes_survive_comparison_batch_validation(monkeypatch):

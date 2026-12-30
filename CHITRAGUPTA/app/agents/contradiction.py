@@ -422,7 +422,7 @@ async def _compare_claim_pair(ca: dict, cb: dict) -> dict | None:
     return _validated_pair(ca,cb,data)
 
 
-def _validated_pair(ca, cb, data):
+def _validated_pair(ca, cb, data, *, verification_question=False):
     shared = _shared_entities(ca,cb)
     text_a, text_b = ca["text"], cb["text"]
     if not isinstance(data, dict) or not isinstance(data.get("conflict"), bool):
@@ -438,17 +438,22 @@ def _validated_pair(ca, cb, data):
     cited = set(re.findall(r"\bCL-\d+\b",description))
     if cited - {ca.get("claim_id"),cb.get("claim_id")}:
         raise LLMError("Comparison cites unrelated claims")
-    description = _qualify_times(text_a,text_b,description)
-    if description is None:
-        return None
-    kind = "semantic"
-    clocks_a, clocks_b = _CLOCKS.findall(text_a), _CLOCKS.findall(text_b)
-    item = _possession_mismatch(text_a, text_b)
-    if item and len(clocks_a) == 1 and len(clocks_b) == 1 and clocks_a != clocks_b:
-        # Possession can change between two times, so this is a lead, not a contradiction.
+    if verification_question:
+        # Nearby clocks can explain an apparent conflict and still leave a
+        # grounded question about when an event actually happened.
         kind = "needs_verification"
-        description = (f"Needs verification: {item} carried at {':'.join(clocks_a[0])} vs. no {item} at "
-                       f"{':'.join(clocks_b[0])}. Establish chronological order and whether possession changed between observations; no transfer is established.")
+    else:
+        description = _qualify_times(text_a, text_b, description)
+        if description is None:
+            return None
+        kind = "semantic"
+        clocks_a, clocks_b = _CLOCKS.findall(text_a), _CLOCKS.findall(text_b)
+        item = _possession_mismatch(text_a, text_b)
+        if item and len(clocks_a) == 1 and len(clocks_b) == 1 and clocks_a != clocks_b:
+            # Possession can change between two times, so this is a lead, not a contradiction.
+            kind = "needs_verification"
+            description = (f"Needs verification: {item} carried at {':'.join(clocks_a[0])} vs. no {item} at "
+                           f"{':'.join(clocks_b[0])}. Establish chronological order and whether possession changed between observations; no transfer is established.")
     return {"conflict_type": kind, "description": description,
             "entities": shared, "quote_a": qa, "quote_b": qb}
 
@@ -802,7 +807,8 @@ def _assess_pair(a, b, item):
             classification = "apparent_conflict"
     flag = None
     if classification in PAIR_FLAG_CLASSES:
-        flag = _validated_pair(a, b, dict(item, conflict=True))
+        flag = _validated_pair(a, b, dict(item, conflict=True),
+                               verification_question=classification == "open_verification_question")
         if flag is None:
             classification = "insufficient_information"
         elif flag["conflict_type"] == "needs_verification":
@@ -835,7 +841,7 @@ async def _compare_batches(pairs, state, assessments=None, *, deferred=None):
             from .evidence_graph import comparison_entity
             keys = sorted(comparison_entity(k, local) for k in c.get("entities") or [])
             return [c.get(k) for k in ("source_file_id", "source_ref", "text", "when")] + [keys]
-        return journal.key("comparison-v6", [fingerprint(c) for c in pair])
+        return journal.key("comparison-v9", [fingerprint(c) for c in pair])
 
     def append_assessment(pair, result):
         if assessments is not None:
@@ -899,6 +905,18 @@ async def _compare_batches(pairs, state, assessments=None, *, deferred=None):
             'insufficient_information or unrelated. Use direct_contradiction only for mutually exclusive '
             'assertions with the same established subject, occurrence, time and scope. A missing linkage '
             'or timing assumption belongs in conditions and excludes direct_contradiction. '
+            'Use insufficient_information when a meaningful comparison cannot be made because a necessary '
+            'referent or fact is missing. Identical labels assigned independently within separate sources '
+            'do not link people or objects. Without another shared anchor, this is insufficient_information '
+            'even if the statements could coexist or would oppose each other if linked. A shared subject does not '
+            'make undocumented measurement units or clock origins comparable. Use apparent_conflict for opposing '
+            'accounts with a supported common occurrence and unresolved scope within it. If the source explicitly '
+            'says the clock or event recurs and the records do not select one occurrence, ask which occurrence '
+            'each account describes and use open_verification_question. Also use open_verification_question when '
+            'a supported common subject or event anchors a concrete unresolved question about sequence, receipt, '
+            'completion or another material detail. Preserve an explicit source question even when the two '
+            'statements can coexist. Use compatible for agreement or established differences in scope, time or status '
+            'that account for the difference. Mere logical coexistence does not resolve a missing comparison basis. '
             'For each key return {"classification":"compatible","description":"specific rationale",'
             '"conditions":"unresolved assumption or empty string","resolution":"conditional evidence request or empty string",'
             '"quote_a":"exact substring from first text","quote_b":"exact substring from second text"}. '

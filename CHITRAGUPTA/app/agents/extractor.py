@@ -25,6 +25,7 @@ from .. import llm as llm_client
 from .acoustic_client import acoustic_events
 from .keyframes import select_keyframes
 from .model_recovery import media_request, ModelUnavailable
+from .timeline import mask_clock_meridiem_periods
 import os
 
 logger = logging.getLogger(__name__)
@@ -160,14 +161,16 @@ async def _extract_pdf(content: bytes, file_id: str) -> list[RawExtraction]:
         speaker = ""
         observed = ""
         in_statement = False
-        for match in re.finditer(r"\S[\s\S]*?(?:[.!?।॥](?=\s|$)|(?=\n\s*\n)|\Z)", page_text):
-            sentence = " ".join(match.group().split())
+        sentence_pattern = r"\S[\s\S]*?(?:[.!?।॥](?=\s|$)|(?=\n\s*\n)|\Z)"
+        for match in re.finditer(sentence_pattern, mask_clock_meridiem_periods(page_text)):
+            raw_sentence = page_text[match.start():match.end()]
+            sentence = " ".join(raw_sentence.split())
             starts_line = match.start() == 0 or page_text[match.start() - 1] == "\n"
             if re.fullmatch(r"Page\s+\d+\s+of\s+\d+", sentence, re.I):
                 in_statement = False
                 speaker = ""
                 continue
-            attribution = re.search(r"([A-Z][\w'-]+(?: [A-Z][\w'-]+){1,3}) states:", match.group().splitlines()[-1])
+            attribution = re.search(r"([A-Z][\w'-]+(?: [A-Z][\w'-]+){1,3}) states:", raw_sentence.splitlines()[-1])
             if not attribution:
                 attribution = re.search(r"([A-Z][\w'-]+ [A-Z][\w'-]+) states:", sentence)
             # PDF text extraction often places each paragraph on a new line.
@@ -180,7 +183,7 @@ async def _extract_pdf(content: bytes, file_id: str) -> list[RawExtraction]:
                 speaker = ""
             # A short unpunctuated full line is a heading: it ends the previous statement.
             offset = match.start()
-            for line in match.group().splitlines(keepends=True)[:-1]:
+            for line in raw_sentence.splitlines(keepends=True)[:-1]:
                 line_starts = offset == 0 or page_text[offset - 1] == "\n"
                 if line_starts and 0 < len(line.strip()) < 60 and line.strip()[-1] not in ".!?।॥:,":
                     in_statement = False
@@ -192,10 +195,10 @@ async def _extract_pdf(content: bytes, file_id: str) -> list[RawExtraction]:
             # Drop a heading glued on before "Name states:", so the name appears once.
             start = match.start()
             if attribution:
-                opening = re.search(rf"^[ \t]*{re.escape(speaker)} states:", match.group(), re.M)
+                opening = re.search(rf"^[ \t]*{re.escape(speaker)} states:", raw_sentence, re.M)
                 if opening and opening.start():
                     start += opening.start()
-                    sentence = " ".join(match.group()[opening.start():].split())
+                    sentence = " ".join(raw_sentence[opening.start():].split())
             ref = f"page {number}, chars {start}-{match.end()}"
             if in_statement:
                 ref += ", statement"

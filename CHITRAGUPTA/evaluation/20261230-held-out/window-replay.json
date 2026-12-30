@@ -1,0 +1,35 @@
+[
+  {
+    "id": "window-meridiem-interior",
+    "language": "en",
+    "format": "csv",
+    "text": "The latch was checked between 11:40 p.m. and 12:15.",
+    "expected": {
+      "time_range": null,
+      "event_time": null,
+      "time_precision": "unknown"
+    }
+  },
+  {
+    "id": "window-zone-interior",
+    "language": "en",
+    "format": "xlsx",
+    "text": "The locker was closed from 06:40 CET to 07:25.",
+    "expected": {
+      "time_range": null,
+      "event_time": null,
+      "time_precision": "unknown"
+    }
+  },
+  {
+    "id": "window-zone-offset",
+    "language": "en",
+    "format": "csv",
+    "text": "The ramp was closed from 15:10+0200 to 16:20.",
+    "expected": {
+      "time_range": null,
+      "event_time": null,
+      "time_precision": "unknown"
+    }
+  }
+]

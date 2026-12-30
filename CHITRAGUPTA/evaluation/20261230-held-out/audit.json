@@ -1,0 +1,103 @@
+{
+  "requests": 11,
+  "successful": 9,
+  "halt": "Repeated provider request timeouts",
+  "reported_tokens": {
+    "prompt_tokens": 3866,
+    "completion_tokens": 2371,
+    "total_tokens": 6237
+  },
+  "extraction": {
+    "returned": 8,
+    "labelled": 8,
+    "languages": [
+      "English",
+      "Spanish"
+    ],
+    "formats": [
+      "csv",
+      "pdf"
+    ],
+    "fields": {
+      "matched": 22,
+      "labelled": 23
+    },
+    "by_field": {
+      "category": {
+        "matched": 7,
+        "labelled": 8
+      },
+      "event_time": {
+        "matched": 5,
+        "labelled": 5
+      },
+      "recording_time": {
+        "matched": 2,
+        "labelled": 2
+      },
+      "source_excerpt": {
+        "matched": 8,
+        "labelled": 8
+      }
+    }
+  },
+  "written": {
+    "sent": 8,
+    "returned": 2,
+    "correct": 2,
+    "labelled": 17,
+    "classes": {
+      "apparent_conflict": {
+        "support": 2,
+        "predicted": 0,
+        "true_positive": 0,
+        "precision": null,
+        "recall": 0.0
+      },
+      "compatible": {
+        "support": 3,
+        "predicted": 2,
+        "true_positive": 2,
+        "precision": 1.0,
+        "recall": 0.6666666666666666
+      },
+      "direct_contradiction": {
+        "support": 2,
+        "predicted": 0,
+        "true_positive": 0,
+        "precision": null,
+        "recall": 0.0
+      },
+      "insufficient_information": {
+        "support": 4,
+        "predicted": 0,
+        "true_positive": 0,
+        "precision": null,
+        "recall": 0.0
+      },
+      "open_verification_question": {
+        "support": 4,
+        "predicted": 0,
+        "true_positive": 0,
+        "precision": null,
+        "recall": 0.0
+      },
+      "unrelated": {
+        "support": 2,
+        "predicted": 0,
+        "true_positive": 0,
+        "precision": null,
+        "recall": 0.0
+      }
+    }
+  },
+  "media": {
+    "sent": 0,
+    "returned": 0,
+    "labelled": 6
+  },
+  "withheld_window_projection": {
+    "matched": 9,
+    "labelled": 9
+  }
+}
