@@ -15,12 +15,12 @@ WARNING: These are demo credentials. Change passwords immediately in production.
 import sys
 import sqlite3
 import uuid
-from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from app.auth import hash_password
+from app.timeutil import utc_now_iso
 from app.config import get_settings
 from app.db import get_connection, init_db
 
@@ -38,7 +38,7 @@ DEMO_PASSWORD = "ChangeMe123!"
 def seed_users(conn: sqlite3.Connection) -> int:
     """Insert demo users idempotently. Returns number of newly inserted users."""
     password_hash = hash_password(DEMO_PASSWORD)
-    created_at = datetime.utcnow().isoformat()
+    created_at = utc_now_iso()
 
     inserted = 0
     for username, role in USERS:

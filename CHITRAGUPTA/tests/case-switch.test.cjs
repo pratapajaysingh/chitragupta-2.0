@@ -62,3 +62,41 @@ test('switching cases replaces the page and restores only the selected case on r
     assert.equal(reloads, 2);
     assert.equal((await open()).value, 'CASE-003');
 });
+
+test('first publication replaces the empty pin across the dashboard', async () => {
+    let boot, watch, published = null, failed = false;
+    const routes = [];
+    const elements = Object.fromEntries(['dashboard-app-container', 'new-case', 'case-dialog',
+        'case-form', 'case-name', 'case-error', 'case-submit', 'case-cancel'].map(k => [k, {}]));
+    elements['case-switcher'] = {replaceChildren() {}};
+    const window = {
+        location:new URL('http://localhost'), loadMediaFindings() {},
+        addEventListener(name, fn) { if (name === 'load') boot = fn; },
+        loadIdentityQuestions: async () => true,
+    };
+    vm.runInNewContext(source, {
+        window, FormData, Option:class {}, clearInterval() {},
+        setInterval(fn, ms) { if (ms === 5000) watch = fn; },
+        document:{getElementById:k => elements[k], querySelector:()=>null, querySelectorAll:()=>[]},
+        sessionStorage:{getItem:k=>k === 'chitragupta_role' ? 'admin' : 'test', setItem() {}},
+        fetch: async url => {
+            const {pathname, searchParams} = new URL(url);
+            if (pathname === '/cases') return {ok:true, json:async()=>[{case_id:'CASE-001'}]};
+            if (pathname.endsWith('/publication') && failed) return {ok:false,status:503};
+            if (pathname.endsWith('/publication')) return {ok:true,json:async()=>({run_id:published})};
+            if (/\/(timeline|graph|flags|report)$/.test(pathname)) {
+                routes.push([pathname.split('/').pop(), searchParams.get('run_id')]);
+                published = 'run/1';
+            }
+            return {ok:false};
+        },
+    });
+    await boot();
+    failed = true;
+    await watch();
+    failed = false;
+    await watch();
+    for (const name of ['timeline','graph','flags','report']) {
+        assert.deepEqual(routes.filter(([key])=>key === name).map(([,pin])=>pin), ['unpublished','unavailable','run/1']);
+    }
+});

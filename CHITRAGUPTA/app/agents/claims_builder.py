@@ -25,7 +25,7 @@ from .. import llm as llm_client
 from .case_state import MediaClaim, build_case_state_graph
 from .entity_resolve import source_phrase
 from .timeline import source_time
-from .movement import MOVEMENT, PRESENCE
+from .movement import HINDI_PICKUP, MOVEMENT, PRESENCE
 
 logger = logging.getLogger(__name__)
 
@@ -166,7 +166,9 @@ def _explicit_mentions(text, entities):
         r"(?: at \d{1,2}:\d{2})?[.!]?", text)
     if carrier:
         parts = carrier[1].split()
-        if parts[0] in {"A", "An", "The", "Some"} or not all(part[0].isupper() for part in parts):
+        if (parts[0] in {"A", "An", "The", "Some"}
+                or parts[-1] in {"Guard", "Officer", "Inspector", "Driver", "Employee", "Worker"}
+                or not all(part[0].isupper() for part in parts)):
             carrier = None
     if carrier and not any(e["value"].casefold() == carrier[1].casefold() for e in mentions):
         mentions.append({"type": "person", "value": carrier[1]})
@@ -183,15 +185,18 @@ def _explicit_mentions(text, entities):
     # Require an already identified subject and an unambiguous physical object.
     pickup = re.fullmatch(
         r"(.+?) ने ((?:[\u0900-\u0963]+ ){0,2}(?:बैग|थैला|पेटी|डिब्बा|बक्सा|चाबी|फोन|फ़ोन|किताब|पैकेट)) "
-        r"(?:को )?(?:नहीं )?(?:उठाई|उठाया|लिया|ली)[।.!]?", text)
+        rf"(?:को )?(?:नहीं )?{HINDI_PICKUP}[।.!]?", text)
     # A direct named subject before “ने” can be restored when the model finds only
     # the object. Leave pronouns, anonymous people and common role labels unresolved.
     if pickup:
         subject = pickup[1]
         unnamed = (
-            r"मैं|हम|तुम|आप|वह|वो|उस|इस|उन्होंने|इन|उन|किसी|कोई|एक|दो|"
+            r"सब|सभी|रसोइया|पहरेदार|मैं|हम|तुम|आप|वह|वो|उस|इस|उन्होंने|इन|उन|किसी|कोई|एक|दो|"
             r"व्यक्ति|लोग|आदमी|महिला|पुरुष|बच्चा|बच्ची|गवाह|कर्मचारी|चालक|गार्ड|अधिकारी|पुलिस|"
-            r"डॉक्टर|पड़ोसी|संदिग्ध|निरीक्षक|मरीज|ग्राहक|यात्री|आगंतुक"
+            r"डॉक्टर|पड़ोसी|संदिग्ध|निरीक्षक|मरीज|ग्राहक|यात्री|आगंतुक|"
+            r"चौकीदार|प्रहरी|परिचारक|परिचारिका|कुली|मुंशी|लिपिक|चपरासी|दुकानदार|"
+            r"विक्रेता|सफाईकर्मी|सुरक्षाकर्मी|सुरक्षा|रक्षक|प्रबंधक|शिक्षक|शिक्षिका|"
+            r"मजदूर|मज़दूर|नर्स|सिपाही|दरोगा|कंडक्टर|ड्राइवर|वकील|पत्रकार"
         )
         literal_name = re.fullmatch(r"[\u0900-\u0963]+(?: [\u0900-\u0963]+){0,2}", subject)
         if (literal_name and not set(subject.split()).intersection(unnamed.split("|"))

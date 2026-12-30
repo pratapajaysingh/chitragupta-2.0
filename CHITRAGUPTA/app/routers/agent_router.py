@@ -201,6 +201,10 @@ def analysis_status(
 
 
 def _publication_for(case_id, run_id):
+    if run_id == "unavailable":
+        raise HTTPException(503, "Cannot verify the published analysis. Retrying.")
+    if run_id == "unpublished":
+        raise HTTPException(409, "Waiting for the first published analysis.")
     report, state = published(case_id, run_id)
     if run_id and report is None:
         raise HTTPException(409, "The selected published run is unavailable. Refresh the case.")

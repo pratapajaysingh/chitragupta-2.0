@@ -2,6 +2,7 @@
 
 import re
 
+HINDI_PICKUP = r"(?:उठाई|उठाया|लिया|ली)"
 DEPARTURE = r"(?:leave|left|exit|exited|departed from)"
 PRESENCE = r"(?:was|remained|stayed) (?:inside|in|at)"
 MOVEMENT = (

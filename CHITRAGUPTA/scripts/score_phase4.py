@@ -61,7 +61,7 @@ def score(root, independent):
         files = {kind: read_json(folder / f"{kind}.json")
                  for kind in ("graph", "flags", "timeline", "analysis-result", "status")}
         graph, flags, timeline, report, status = files.values()
-        add("reliability", f"{name}: fresh run completed", (status["status"] == "completed") if status else None)
+        add("reliability", f"{name}: recorded run completed", (status["status"] == "completed") if status else None)
         complete = all(files.values()) and (folder / "report.txt").is_file()
         inconsistent = check(folder) if complete else ["Missing artifacts"]
         # A partial run can still correctly cite its published evidence.

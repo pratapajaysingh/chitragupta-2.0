@@ -141,6 +141,22 @@
             .agents { margin-bottom: 18px; }
             .graph { gap: 10px; }
         }
+        @media print {
+            body:has(#v-rp.on #court-report-preview) :is(aside, dialog, button, svg, #toast),
+            main:has(> #v-rp.on #court-report-preview) > :not(#v-rp),
+            #v-rp:has(#court-report-preview) > :not(#court-report-preview) { display: none !important; }
+            body:has(#v-rp.on #court-report-preview),
+            #dashboard-app-container:has(#v-rp.on #court-report-preview),
+            #dashboard-app-container:has(#v-rp.on #court-report-preview) > main,
+            #court-report-preview * {
+                height: auto !important; overflow: visible !important; background: white !important;
+                color: black !important; overflow-wrap: anywhere; max-height: none !important;
+            }
+            #dashboard-app-container:has(#v-rp.on #court-report-preview) { display: block; }
+            #court-report-preview table { table-layout: fixed; width: 100%; }
+            #court-report-preview :is(tr, li) { break-inside: avoid; }
+            #court-report-preview :is(h2, h3, summary) { break-after: avoid; }
+        }
     </style>
 </head>
 <body class="bg-black text-[#e3edf8] antialiased">
@@ -790,10 +806,12 @@
                     label.style.maxWidth = '170px';
                     label.style.overflow = 'hidden';
                     label.style.textOverflow = 'ellipsis';
-                    label.half = Math.min(85, node.name.length * 3.5 + 8);
+                    label.style.width = 'max-content';
                     el.append(label);
                     return label;
                 });
+                // Measure rendered glyphs once, including padding and non-Latin scripts.
+                captions.forEach(label => { label.half = Math.ceil(label.offsetWidth / 2); });
                 cancelAnimationFrame(captionFrame);
                 function positionCaptions() {
                     if (window.graphMode !== '3d') return;

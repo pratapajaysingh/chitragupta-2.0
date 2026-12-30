@@ -28,7 +28,11 @@ def identity(flag):
 def fields_for(flag, saved):
     if saved["identity"] != identity(flag):
         raise ReviewUnavailable("Flag no longer matches the audited review")
-    return saved["fields"]
+    # Missing fields in an audited record mean no decision by that actor.
+    # Never let a stale value from the vault fill that absence.
+    return {key: saved["fields"].get(key) for key in (
+        "reviewer_decision", "reviewer_comment", "skeptic_verdict", "skeptic_reasoning"
+    )}
 
 
 def save(conn, case_id, flag, fields, *, user_id, action, result, detail):

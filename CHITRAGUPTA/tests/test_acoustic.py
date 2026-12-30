@@ -38,3 +38,22 @@ def test_pretrained_silence():
     if not os.environ.get("PANNS_CHECKPOINT"):
         pytest.skip("requires installed pretrained checkpoint")
     assert detect(make_wav(32000)) == []
+
+
+def test_qa_boom_requires_decay_and_model_support(monkeypatch):
+    from scripts import qa_acoustic as qa
+    from tempfile import SpooledTemporaryFile
+
+    signal = np.zeros(32000)
+    t = np.arange(8000) / 32000
+    signal[8000:16000] = .6 * np.sin(2 * np.pi * 250 * t) * np.exp(-8 * t)
+    assert qa.boom_onset(signal) == 250
+    assert qa.boom_onset(np.zeros_like(signal)) is None
+    assert qa.boom_onset(np.ones_like(signal)) is None
+    assert qa.boom_onset(np.random.default_rng(5).normal(size=32000)) is None
+    with SpooledTemporaryFile() as stream:
+        with wave.open(stream, "wb") as wav:
+            wav.setparams((1, 2, 32000, 0, "NONE", ""))
+            wav.writeframes((signal * 32767).astype("<i2").tobytes())
+        monkeypatch.setattr(qa, "detect", lambda *args: [])
+        assert qa.calibrated_detect(stream, .5) == []

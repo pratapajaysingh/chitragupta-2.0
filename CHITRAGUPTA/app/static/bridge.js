@@ -112,17 +112,28 @@
 
         let activeCaseId = sessionStorage.getItem('chitragupta_case_id');
         let reviewRunId = null;
+        let publicationFailed = false;
 
         function reviewRoute(route) {
             const path = `/cases/${activeCaseId}/${route}`;
-            return reviewRunId ? `${path}?run_id=${encodeURIComponent(reviewRunId)}` : path;
+            // An empty publication is a snapshot too. Never request "latest".
+            return `${path}?run_id=${encodeURIComponent(publicationFailed ? 'unavailable' : reviewRunId || 'unpublished')}`;
         }
 
+        let pinGeneration = 0;
         async function pinReviewPublication() {
+            const generation = ++pinGeneration;
             try {
                 const response = await apiFetch(`/cases/${activeCaseId}/analysis/publication`);
-                if (response.ok) reviewRunId = (await response.json()).run_id;
+                if (!response.ok) throw Error('Publication lookup failed');
+                const {run_id} = await response.json();
+                if (generation !== pinGeneration) return;
+                publicationFailed = false;
+                reviewRunId = run_id || null;
             } catch (err) {
+                if (generation !== pinGeneration) return;
+                publicationFailed = true;
+                reviewRunId = null;
                 console.warn("[Chitragupta Bridge] Published run unavailable:", err);
             }
         }
@@ -234,6 +245,19 @@
             hookFileUpload();
             injectAnalyzeButton();
 
+            // A run started elsewhere can finish between status and boot. Keep
+            // this idle while pinned so a later failed lookup also recovers.
+            let checking = false;
+            setInterval(async () => {
+                if (checking || reviewRunId) return;
+                checking = true;
+                const previous = reviewRoute('timeline');
+                await pinReviewPublication();
+                checking = false;
+                if (previous !== reviewRoute('timeline')) {
+                    await Promise.allSettled([loadTimeline(), loadFlags(), loadGraph(), loadReport()]);
+                }
+            }, 5000);
             await pinReviewPublication();
             // Load all published views against the same snapshot.
             await Promise.allSettled([
@@ -682,10 +706,12 @@
             }
         }
 
-        async function showReviewUnavailable(response, viewId) {
+        async function showReviewUnavailable(response, viewId, route, path) {
             if (response.status !== 503 && response.status !== 409) return false;
+            const {detail} = await response.json();
+            if (path !== reviewRoute(route)) return false;
             const view = document.getElementById(viewId);
-            if (view) view.textContent = (await response.json()).detail || 'Review incomplete. Retry this view.';
+            if (view) view.textContent = detail || 'Review incomplete. Retry this view.';
             return true;
         }
 
@@ -695,9 +721,10 @@
                 const path = reviewRoute('timeline');
                 const res = await apiFetch(path);
                 if (path !== reviewRoute('timeline')) return;
-                if (await showReviewUnavailable(res, 'timeline-list')) return;
+                if (await showReviewUnavailable(res, 'timeline-list', 'timeline', path)) return;
                 if (res.ok) {
                     const data = await res.json();
+                    if (path !== reviewRoute('timeline')) return;
                     if (data.events && data.events.length > 0) {
                         const list = document.getElementById('timeline-list');
                         if (list) {
@@ -746,12 +773,13 @@
                 const path = reviewRoute('flags');
                 const res = await apiFetch(path);
                 if (path !== reviewRoute('flags')) return;
-                if (await showReviewUnavailable(res, 'flags-feed-container')) {
+                if (await showReviewUnavailable(res, 'flags-feed-container', 'flags', path)) {
                     window._currentFlags = [];
                     return;
                 }
                 if (res.ok) {
                     const data = await res.json();
+                    if (path !== reviewRoute('flags')) return;
                     const container = document.getElementById('flags-feed-container');
                     if (!container) return;
 
@@ -1054,14 +1082,21 @@
                 const res = await apiFetch(path);
                 if (path !== reviewRoute('graph')) return;
                 if (caseId !== activeCaseId) return;
-                if (await showReviewUnavailable(res, 'graph-side-panel')) {
-                    document.getElementById('network-svg')?.replaceChildren();
+                if (await showReviewUnavailable(res, 'graph-side-panel', 'graph', path)) {
+                    for (const id of ['graph-group','graph-focus','graph-scale','show-claims','show-cooccurrence']) {
+                        const control = document.getElementById(id);
+                        if (control) control.onchange = null;
+                    }
+                    for (const id of ['graph-group','graph-focus','graph-summary','network-svg']) {
+                        document.getElementById(id)?.replaceChildren();
+                    }
                     syncGraph({nodes: [], edges: []});
                     if (window.graphMode === '3d') window.render3DGraph?.();
                     return;
                 }
                 if (res.ok) {
                     const graph = await res.json();
+                    if (path !== reviewRoute('graph')) return;
                     if (graph.disputes) {
                         graph.nodes = graph.nodes.concat(graph.disputes.nodes);
                         graph.edges = graph.edges.concat(graph.disputes.edges);
@@ -1079,6 +1114,7 @@
                         const group = document.getElementById('graph-group');
                         const scale = document.getElementById('graph-scale');
                         function redraw() {
+                            if (path !== reviewRoute('graph')) return;
                             const view = visibleGraph(sourceNodes, sourceEdges, {
                                 claims: !claims || claims.checked, weak: toggle.checked,
                                 group: group?.value, focus: focus.value
@@ -1214,18 +1250,20 @@
 
             let report = null;
             let error = 'Report unavailable. Check the investigation status and retry.';
+            const path = reviewRoute('report');
             try {
-                const path = reviewRoute('report');
                 const res = await apiFetch(path);
                 if (path !== reviewRoute('report')) return;
                 if (res.status === 409 || res.status === 503) error = (await res.json()).detail || error;
                 if (res.ok) {
                     report = await res.json();
+                    if (path !== reviewRoute('report')) return;
                 }
             } catch (e) {
                 console.warn("[Chitragupta Bridge] Failed to load JSON report:", e);
             }
 
+            if (path !== reviewRoute('report')) return;
             if (msgEl) msgEl.textContent = "";
 
             if (!report) {
@@ -1506,6 +1544,7 @@
                 if (path !== reviewRoute('report/download')) return;
                 if (res.ok) {
                     const blob = await res.blob();
+                    if (path !== reviewRoute('report/download')) return;
                     const url = window.URL.createObjectURL(blob);
                     const a = document.createElement('a');
                     a.href = url;

@@ -19,7 +19,7 @@ from ..vault import naming
 from .entity_resolve import object_links, resolve_aliases, _words
 from .identity import resolve_identities
 from .findings import effective_verdict
-from .movement import MOVEMENT, PRESENCE, uncertain_assertion
+from .movement import HINDI_PICKUP, MOVEMENT, PRESENCE, uncertain_assertion
 from .evidence_graph import unidentified_key, UNKNOWN_SIGHTING, recover_context, display_type, dispute_overlay
 
 logger = logging.getLogger(__name__)
@@ -86,7 +86,7 @@ def _clause_relation(text, left, right, entity_meta):
         if re.search(pair + r" (?:को|ko) (?:देखा|देखी|dekha|dekhi)(?!\S)", text):
             return "observed"
         if entity_meta[right].get("type") == "device":
-            if re.search(pair + r" (?:को |ko )?(?:उठाया|उठाई|uthaya|uthayi|uthaaya|लिया|liya)(?!\S)", text):
+            if re.search(pair + rf" (?:को |ko )?(?:{HINDI_PICKUP}|uthaya|uthayi|uthaaya|liya)(?!\S)", text):
                 return "took"
             if re.search(pair + r" (?:पहना|पहनी|pehna|pehni)(?!\S)", text) and display_type(entity_meta[right]) == "clothing":
                 return "wearing"

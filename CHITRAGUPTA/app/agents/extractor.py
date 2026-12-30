@@ -286,9 +286,9 @@ def extract_audio_wav(analysis_copy: Path) -> Path | None:
             return wav
         detail = result.stderr.decode(errors="replace")
         if "matches no streams" not in detail and "matches no stream" not in detail:
-            logger.warning("Audio extraction failed: %s", detail[-500:])
+            raise RuntimeError("Audio stream could not be decoded")
     except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
-        logger.warning("Audio extraction unavailable: %s", exc)
+        raise RuntimeError("Audio extraction unavailable") from exc
     wav.unlink(missing_ok=True)
     return None
 
@@ -304,7 +304,11 @@ async def _extract_video(content: bytes, file_id: str, file_type: str) -> list[R
         vid_path.write_bytes(content)
 
         # The acoustic detector can consume this derivative within the same temp scope.
-        wav = await asyncio.to_thread(extract_audio_wav, vid_path)
+        try:
+            wav = await asyncio.to_thread(extract_audio_wav, vid_path)
+        except RuntimeError as exc:
+            wav = None
+            extractions.append(RawExtraction(file_id=file_id, source_ref="audio", text=f"[{exc}]"))
         offsets = await asyncio.to_thread(stream_offsets, vid_path) if wav else {}
         local_review = os.getenv("MEDIA_LOCAL_REVIEW") == "1"
         model_path = os.getenv("WHISPER_MODEL_PATH", "").strip()

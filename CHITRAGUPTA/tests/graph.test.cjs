@@ -127,3 +127,15 @@ test('Saving a flag review refreshes the persisted case projections', async () =
         assert.ok(routes.includes(view), view + ' should refresh');
     }
 });
+
+test('unavailable publication detaches controls for the previous graph', async () => {
+    global.fetch = async () => ({ok:true, json:async()=>({nodes:[{id:'n',label:'N'}],edges:[]})});
+    await window.loadGraph();
+    assert.equal(typeof toggle.onchange, 'function');
+    global.fetch = async () => ({ok:false,status:503,json:async()=>({detail:'Unavailable'})});
+    await window.loadGraph();
+    assert.equal(window._currentGraphNodes.length, 0);
+    assert.equal(toggle.onchange,null);
+    assert.equal(focus.onchange,null);
+    assert.equal(elements['graph-scale'].onchange,null);
+});

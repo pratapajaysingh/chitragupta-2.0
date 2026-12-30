@@ -2,7 +2,7 @@
 
 import sqlite3
 from typing import Optional
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import bcrypt
 import jwt
@@ -27,7 +27,7 @@ def check_password(plain: str, hashed: str) -> bool:
 def create_token(user_id: str, role: str) -> str:
     """Create HS256 JWT with sub, role, exp."""
     settings = get_settings()
-    expire = datetime.utcnow() + timedelta(minutes=settings.jwt_expire_minutes)
+    expire = datetime.now(timezone.utc) + timedelta(minutes=settings.jwt_expire_minutes)
     payload = {"sub": user_id, "role": role, "exp": expire}
     return jwt.encode(payload, settings.jwt_secret, algorithm="HS256")
 

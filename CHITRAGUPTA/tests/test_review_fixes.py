@@ -282,5 +282,44 @@ def test_hindi_pickup_recovers_missing_literal_subject(object_label):
     assert [item["value"] for item in mentions if item["type"] == "device"] == ["नीला थैला"]
     meta = {item["type"]: {"label": item["value"], "type": item["type"]} for item in mentions}
     assert _infer_relation(text, "person", "device", meta) == "took"
-    for subject in ("किसी व्यक्ति", "डॉक्टर", "पड़ोसी", "संदिग्ध"):
+    for subject in ("किसी व्यक्ति", "डॉक्टर", "पड़ोसी", "संदिग्ध", "चौकीदार", "सुरक्षा प्रहरी",
+                    "महिला परिचारिका", "सफाईकर्मी", "मुंशी", "मज़दूर"):
         assert _explicit_mentions(f"{subject} ने नीला थैला उठाया।", given) == given
+
+
+def test_empty_pin_survives_first_publication(client, admin_headers, test_db, case):
+    base = f"/cases/{case}"
+    assert client.get(base + "/analysis/publication", headers=admin_headers).json()["run_id"] is None
+    pinned = {"run_id": "unpublished"}
+    assert client.get(base + "/timeline", params=pinned, headers=admin_headers).status_code == 409
+    report = {"case_id": case, "global_case_state": {"run_id": "published", "claim_ids": []}}
+    report["report_hash_sha256"] = _digest(report)
+    publish(test_db, case, report)
+    for route in ("timeline", "graph", "flags", "report", "report/download"):
+        assert client.get(f"{base}/{route}", params=pinned, headers=admin_headers).status_code == 409
+    assert client.get(base + "/analysis/publication", headers=admin_headers).json()["run_id"] == "published"
+
+
+def test_skeptic_only_review_clears_unrecorded_vault_decision(test_db, case, flag):
+    from app import flag_reviews
+    from app.agents.snapshot import notes
+    from app.agents.findings import effective_verdict
+
+    writer = VaultWriter.get_writer()
+    flag_reviews.save(test_db, case, writer.read(flag), {"skeptic_verdict": "survived"},
+                      user_id=None, action="analysis.review", result="survived", detail="fixture")
+    writer.set_flag_review(case, flag.stem, reviewer_decision="dismissed")
+    projected, = notes(case, "flag")
+    assert effective_verdict(projected) == "survived"
+    assert writer.read(flag).get("reviewer_decision") is None
+
+
+def test_pickup_recovery_requires_named_subject():
+    from app.agents.claims_builder import _explicit_mentions
+    from app.agents.network import _infer_relation
+
+    for text in ("सब ने लाल पेटी उठाई।", "रसोइया ने चाबी ली।", "Security Guard carried box RX-23."):
+        assert _explicit_mentions(text, []) == []
+    text = "रीना ने चाबी ली।"
+    meta = {m["type"]: {"label": m["value"], "type": m["type"]} for m in _explicit_mentions(text, [])}
+    assert _infer_relation(text, "person", "device", meta) == "took"

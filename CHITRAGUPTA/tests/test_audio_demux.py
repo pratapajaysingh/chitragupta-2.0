@@ -49,3 +49,32 @@ def test_dual_stream_extraction(tmp_path, monkeypatch, with_audio):
     assert rows[-1].text == "Test frame"
     assert [r.source_ref for r in rows[:-1]] == (["audio 10-80 ms"] if with_audio else [])
     assert len(observed) == 1 and not observed[0].exists()
+
+
+def test_undecodable_stream_is_not_silent_video(monkeypatch):
+    def fail(*args, **kwargs):
+        return subprocess.CompletedProcess([], 1, stderr=b"Unsupported codec")
+
+    monkeypatch.setattr(extractor.subprocess, "run", fail)
+    monkeypatch.setattr(extractor, "select_keyframes", lambda path: [])
+    rows = asyncio.run(extractor.extract_file("EV-0001", "mkv", b"invalid"))
+    assert [r.text for r in rows] == ["[Audio stream could not be decoded]",
+                                      "[No frames extracted from video]"]
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="requires FFmpeg")
+def test_silent_audio_without_video(tmp_path, monkeypatch):
+    video = tmp_path / "audio-only.mkv"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=32000:cl=mono",
+                    "-t", "1", "-c:a", "pcm_s16le", str(video)], check=True)
+    monkeypatch.delenv("WHISPER_MODEL_PATH", raising=False)
+    monkeypatch.setenv("MEDIA_LOCAL_REVIEW", "0")
+
+    async def silence(wav):
+        with wave.open(str(wav), "rb") as audio:
+            assert not any(audio.readframes(audio.getnframes()))
+        return []
+
+    monkeypatch.setattr(extractor, "acoustic_events", silence)
+    rows = asyncio.run(extractor.extract_file("EV-0001", "mkv", video.read_bytes()))
+    assert [r.text for r in rows] == ["[No frames extracted from video]"]

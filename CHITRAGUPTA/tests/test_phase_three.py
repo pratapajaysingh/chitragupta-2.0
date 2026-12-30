@@ -281,3 +281,30 @@ def test_location_and_alias_preserve_source_action():
     assert any(
         e["relation"] == "carried" and e["source"] == "PERSON-zara-lee" for e in edges
     )
+
+
+def test_second_investigator_case_scope(client, test_db, officer_headers, login):
+    """Characterize current role-wide access separately from assignment policy."""
+    test_db.execute(
+        "INSERT INTO users SELECT 'second', 'second', password_hash, role, created_at "
+        "FROM users WHERE username='officer_17'"
+    )
+    test_db.commit()
+    second = login("second")
+    case, other = create(client, officer_headers), create(client, second)
+    base = f"/cases/{case}"
+    file_id = client.post(base + "/evidence", headers=officer_headers,
+                          files={"upload": ("entry.csv", b"id\n17\n")}).json()["file_id"]
+    assert client.get(f"/cases/{other}/evidence", headers=second).json() == []
+    assert client.get(base + "/report", headers=second).status_code == 403
+    assert client.get(base + "/report/download", headers=second).status_code == 403
+    # No assignment table exists. Record the current exposure and require case attribution.
+    response = client.get(f"/evidence/{file_id}/download", headers=second)
+    if response.status_code in (403, 404):
+        return
+    assert response.content == b"id\n17\n"
+    assert test_db.execute(
+        "SELECT case_id FROM audit_log WHERE user_id='second' AND action='download' AND file_id=?",
+        (file_id,),
+    ).fetchone()[0] == case
+    pytest.xfail("Second police account can download another investigator's evidence without assignment")

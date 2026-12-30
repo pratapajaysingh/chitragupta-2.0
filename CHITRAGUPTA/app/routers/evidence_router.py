@@ -220,7 +220,7 @@ def download_evidence(
     """Download verified evidence file."""
     # Get original filename for Content-Disposition
     row = conn.execute(
-        "SELECT original_filename FROM evidence_files WHERE file_id = ?", (file_id,)
+        "SELECT original_filename, case_id FROM evidence_files WHERE file_id = ?", (file_id,)
     ).fetchone()
     if not row:
         raise HTTPException(status_code=404, detail="Evidence file not found")
@@ -243,7 +243,7 @@ def download_evidence(
         action="download",
         result="ok",
         file_id=file_id,
-        case_id=None,
+        case_id=row["case_id"],
         detail=None,
     )
 
