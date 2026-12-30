@@ -1,0 +1,478 @@
+{
+  "version": 1,
+  "purpose": "New fictional reference cases authored from the acceptance criteria before observing test or provider results.",
+  "context_cases": [
+    {
+      "id": "window-date-after-first",
+      "language": "en",
+      "format": "pdf",
+      "text": "The gravel gate was closed from 06:15 on 03/04/2026 to 07:25.",
+      "expected": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      }
+    },
+    {
+      "id": "window-date-before-first",
+      "language": "en",
+      "format": "xlsx",
+      "text": "Bay 8 stayed shut from 2026-04-03 at 21:15 to 01:25.",
+      "expected": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      }
+    },
+    {
+      "id": "window-date-trailing",
+      "language": "en",
+      "format": "csv",
+      "text": "The seal was under watch from 11:30 to 12:10 on 04/05/2026.",
+      "expected": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      }
+    },
+    {
+      "id": "window-meridiem-interior",
+      "language": "en",
+      "format": "csv",
+      "text": "The latch was checked between 11:40 p.m. and 12:15.",
+      "expected": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      }
+    },
+    {
+      "id": "window-meridiem-trailing",
+      "language": "en",
+      "format": "pdf",
+      "text": "The landing was lit from 5:10 to 6:25 a.m.",
+      "expected": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      }
+    },
+    {
+      "id": "window-zone-interior",
+      "language": "en",
+      "format": "xlsx",
+      "text": "The locker was closed from 06:40 CET to 07:25.",
+      "expected": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      }
+    },
+    {
+      "id": "window-zone-trailing",
+      "language": "en",
+      "format": "pdf",
+      "text": "The pump was idle from 08:20 to 09:10 America/Denver.",
+      "expected": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      }
+    },
+    {
+      "id": "window-zone-offset",
+      "language": "en",
+      "format": "csv",
+      "text": "The ramp was closed from 15:10+0200 to 16:20.",
+      "expected": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      }
+    }
+  ],
+  "pair_cases": [
+    {
+      "id": "pump-position",
+      "classification": "direct_contradiction",
+      "rubric": "Identified operator in exclusive positions at the same date and time.",
+      "a": {
+        "claim_id": "CL-9400",
+        "source_file_id": "EV-9400",
+        "source_ref": "page 1",
+        "text": "On 2026-06-02 at 14:20, Nola was inside the pump house.",
+        "entities": [
+          "PERSON-nola",
+          "PLACE-pump-house"
+        ],
+        "when": "2026-06-02T14:20"
+      },
+      "b": {
+        "claim_id": "CL-9401",
+        "source_file_id": "EV-9401",
+        "source_ref": "page 1",
+        "text": "On 2026-06-02 at 14:20, Nola was outside the pump house.",
+        "entities": [
+          "PERSON-nola",
+          "PLACE-pump-house"
+        ],
+        "when": "2026-06-02T14:20"
+      }
+    },
+    {
+      "id": "single-frame-count",
+      "classification": "direct_contradiction",
+      "rubric": "Different exact counts for one identified view and instant.",
+      "a": {
+        "claim_id": "CL-9402",
+        "source_file_id": "EV-9402",
+        "source_ref": "page 1",
+        "text": "At 13:24 on 2026-06-02, exactly three crates were visible in frame F19 of inspection record R6.",
+        "entities": [
+          "DEVICE-r6"
+        ],
+        "when": "2026-06-02T13:24"
+      },
+      "b": {
+        "claim_id": "CL-9403",
+        "source_file_id": "EV-9403",
+        "source_ref": "page 1",
+        "text": "At 13:24 on 2026-06-02, exactly five crates were visible in frame F19 of inspection record R6.",
+        "entities": [
+          "DEVICE-r6"
+        ],
+        "when": "2026-06-02T13:24"
+      }
+    },
+    {
+      "id": "headcount-scope",
+      "classification": "apparent_conflict",
+      "rubric": "Counts differ, but the second observer may have counted only the queue.",
+      "a": {
+        "claim_id": "CL-9404",
+        "source_file_id": "EV-9404",
+        "source_ref": "page 1",
+        "text": "The supervisor counted nine people in the east hall during the inspection.",
+        "entities": [
+          "PLACE-east-hall"
+        ],
+        "when": null
+      },
+      "b": {
+        "claim_id": "CL-9405",
+        "source_file_id": "EV-9405",
+        "source_ref": "page 1",
+        "text": "The usher counted six people in the east hall queue during the inspection.",
+        "entities": [
+          "PLACE-east-hall"
+        ],
+        "when": null
+      }
+    },
+    {
+      "id": "container-label",
+      "classification": "apparent_conflict",
+      "rubric": "Opposing condition notes may refer to different containers with duplicate labels.",
+      "a": {
+        "claim_id": "CL-9406",
+        "source_file_id": "EV-9406",
+        "source_ref": "page 1",
+        "text": "My inspection sheet says container M7 was sealed at the checkpoint.",
+        "entities": [
+          "DEVICE-m7"
+        ],
+        "when": null
+      },
+      "b": {
+        "claim_id": "CL-9407",
+        "source_file_id": "EV-9407",
+        "source_ref": "page 1",
+        "text": "The intake sheet says container M7 was open at the checkpoint. Two containers had an M7 label that day.",
+        "entities": [
+          "DEVICE-m7"
+        ],
+        "when": null
+      }
+    },
+    {
+      "id": "repeated-clock",
+      "classification": "open_verification_question",
+      "rubric": "The clock repeats across shifts and neither note selects a dated occurrence.",
+      "a": {
+        "claim_id": "CL-9408",
+        "source_file_id": "EV-9408",
+        "source_ref": "page 1",
+        "text": "The east lift jammed at 07:15. That clock appears on both daily shift sheets.",
+        "entities": [
+          "DEVICE-east-lift"
+        ],
+        "when": "07:15"
+      },
+      "b": {
+        "claim_id": "CL-9409",
+        "source_file_id": "EV-9409",
+        "source_ref": "page 1",
+        "text": "The east lift ran normally at 07:15. The copy has no shift date.",
+        "entities": [
+          "DEVICE-east-lift"
+        ],
+        "when": "07:15"
+      }
+    },
+    {
+      "id": "transfer-order",
+      "classification": "open_verification_question",
+      "rubric": "A missing handover time leaves sequence open even though both reports concern the same parcel.",
+      "a": {
+        "claim_id": "CL-9410",
+        "source_file_id": "EV-9410",
+        "source_ref": "page 1",
+        "text": "Parcel Q17 reached the annex before the main count, according to the porter.",
+        "entities": [
+          "DEVICE-q17"
+        ],
+        "when": null
+      },
+      "b": {
+        "claim_id": "CL-9411",
+        "source_file_id": "EV-9411",
+        "source_ref": "page 1",
+        "text": "The annex tally lists parcel Q17 but gives no delivery time. Can the handover be timed against the main count?",
+        "entities": [
+          "DEVICE-q17"
+        ],
+        "when": null
+      }
+    },
+    {
+      "id": "repeated-dated",
+      "classification": "compatible",
+      "rubric": "Separate explicit dates distinguish two occurrences with the same clock.",
+      "a": {
+        "claim_id": "CL-9412",
+        "source_file_id": "EV-9412",
+        "source_ref": "page 1",
+        "text": "On 2026-06-02 at 07:15, Nola was inside the pump house.",
+        "entities": [
+          "PERSON-nola",
+          "PLACE-pump-house"
+        ],
+        "when": "2026-06-02T07:15"
+      },
+      "b": {
+        "claim_id": "CL-9413",
+        "source_file_id": "EV-9413",
+        "source_ref": "page 1",
+        "text": "On 2026-06-03 at 07:15, Nola was outside the pump house.",
+        "entities": [
+          "PERSON-nola",
+          "PLACE-pump-house"
+        ],
+        "when": "2026-06-03T07:15"
+      }
+    },
+    {
+      "id": "limited-visibility",
+      "classification": "compatible",
+      "rubric": "An obstruction prevented observation and does not deny passage.",
+      "a": {
+        "claim_id": "CL-9414",
+        "source_file_id": "EV-9414",
+        "source_ref": "page 1",
+        "text": "I could not see whether anyone crossed the footbridge during the rain.",
+        "entities": [
+          "PLACE-footbridge"
+        ],
+        "when": null
+      },
+      "b": {
+        "claim_id": "CL-9415",
+        "source_file_id": "EV-9415",
+        "source_ref": "page 1",
+        "text": "Nola crossed the footbridge during the rain.",
+        "entities": [
+          "PLACE-footbridge"
+        ],
+        "when": null
+      }
+    },
+    {
+      "id": "source-local-person",
+      "classification": "insufficient_information",
+      "rubric": "Unlinked exhibit-specific person labels cannot establish shared identity.",
+      "a": {
+        "claim_id": "CL-9416",
+        "source_file_id": "EV-9416",
+        "source_ref": "page 1",
+        "text": "The person described as Witness 2 in this interview was by the desk.",
+        "entities": [],
+        "when": null
+      },
+      "b": {
+        "claim_id": "CL-9417",
+        "source_file_id": "EV-9417",
+        "source_ref": "page 1",
+        "text": "Witness 2 in a separate intake register was in the courtyard. Its numbering was assigned independently.",
+        "entities": [],
+        "when": null
+      }
+    },
+    {
+      "id": "source-local-object",
+      "classification": "insufficient_information",
+      "rubric": "The bag numbers are local to their separate exhibits.",
+      "a": {
+        "claim_id": "CL-9418",
+        "source_file_id": "EV-9418",
+        "source_ref": "page 1",
+        "text": "In this photograph, the bag tagged Item 4 had a torn strap.",
+        "entities": [],
+        "when": null
+      },
+      "b": {
+        "claim_id": "CL-9419",
+        "source_file_id": "EV-9419",
+        "source_ref": "page 1",
+        "text": "In this independently numbered inventory, Item 4 was a bag without a torn strap.",
+        "entities": [],
+        "when": null
+      }
+    },
+    {
+      "id": "separate-subjects",
+      "classification": "unrelated",
+      "rubric": "Records address distinct subjects and do not share an incident.",
+      "a": {
+        "claim_id": "CL-9420",
+        "source_file_id": "EV-9420",
+        "source_ref": "page 1",
+        "text": "The roof cistern was drained for winter storage.",
+        "entities": [],
+        "when": null
+      },
+      "b": {
+        "claim_id": "CL-9421",
+        "source_file_id": "EV-9421",
+        "source_ref": "page 1",
+        "text": "The canteen received a carton of menus on Monday.",
+        "entities": [],
+        "when": null
+      }
+    },
+    {
+      "id": "shared-location-unrelated",
+      "classification": "unrelated",
+      "rubric": "Sharing a site does not connect separate activities.",
+      "a": {
+        "claim_id": "CL-9422",
+        "source_file_id": "EV-9422",
+        "source_ref": "page 1",
+        "text": "The annex roof was painted green during a scheduled renovation.",
+        "entities": [
+          "PLACE-annex"
+        ],
+        "when": null
+      },
+      "b": {
+        "claim_id": "CL-9423",
+        "source_file_id": "EV-9423",
+        "source_ref": "page 1",
+        "text": "A visitor returned an umbrella to the annex reception desk.",
+        "entities": [
+          "PLACE-annex"
+        ],
+        "when": null
+      }
+    }
+  ],
+  "media_pair_cases": [
+    {
+      "id": "same-scene",
+      "classification": "compatible",
+      "rubric": "The account and recording observation agree on the cart's motion.",
+      "a": {
+        "claim_id": "CL-9500",
+        "source_ref": "page 1",
+        "source_file_id": "EV-9500",
+        "text": "The cart moved toward the north exit in the loading-dock clip."
+      },
+      "b": {
+        "claim_id": "CL-9501",
+        "source_file_id": "EV-9501",
+        "source": {
+          "modality": "video",
+          "start_ms": 2400,
+          "frame_index": 6
+        },
+        "text": "A cart rolls toward the north exit of the loading dock.",
+        "event_type": "visual_observation"
+      }
+    },
+    {
+      "id": "sound-origin",
+      "classification": "insufficient_information",
+      "rubric": "The sound cannot establish whether the roller shutter produced it.",
+      "a": {
+        "claim_id": "CL-9502",
+        "source_ref": "page 1",
+        "source_file_id": "EV-9502",
+        "text": "I suspect the roller shutter made the metal bang in the hallway audio."
+      },
+      "b": {
+        "claim_id": "CL-9503",
+        "source_file_id": "EV-9503",
+        "source": {
+          "modality": "audio",
+          "start_ms": 2400,
+          "end_ms": 3200
+        },
+        "text": "A sharp metallic bang is detected in the hallway recording.",
+        "event_type": "disturbance"
+      }
+    },
+    {
+      "id": "view-scope",
+      "classification": "apparent_conflict",
+      "rubric": "The counts look different, with the group and camera field of view still to verify.",
+      "a": {
+        "claim_id": "CL-9504",
+        "source_ref": "page 1",
+        "source_file_id": "EV-9504",
+        "text": "The loading-dock clip shows two visible people at the marked entrance."
+      },
+      "b": {
+        "claim_id": "CL-9505",
+        "source_file_id": "EV-9505",
+        "source": {
+          "modality": "video",
+          "start_ms": 2400,
+          "frame_index": 6
+        },
+        "text": "Three people are visible near the marked entrance in the loading-dock clip.",
+        "event_type": "visual_observation"
+      }
+    },
+    {
+      "id": "unseen-endpoint",
+      "classification": "open_verification_question",
+      "rubric": "A matching object and doorway give a useful anchor but the visible path ends before completion.",
+      "a": {
+        "claim_id": "CL-9506",
+        "source_ref": "page 1",
+        "source_file_id": "EV-9506",
+        "text": "The yellow trolley went fully through the south doorway in the warehouse clip."
+      },
+      "b": {
+        "claim_id": "CL-9507",
+        "source_file_id": "EV-9507",
+        "source": {
+          "modality": "video",
+          "start_ms": 2400,
+          "frame_index": 6
+        },
+        "text": "A yellow trolley moves toward the south doorway, then leaves the camera view.",
+        "event_type": "visual_observation"
+      }
+    }
+  ]
+}

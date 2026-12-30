@@ -1,5 +1,55 @@
 # CHITRAGUPTA Phase 4 remediation and verification
 
+**Acceptance remains open.** The historical fresh benchmark scored **95.5/100**. The current **100/100** is a mixed replay of nine archived fictional text outputs and one fresh local synthetic media run. No text went to a provider in this follow-up. The nine text fixtures were not reanalysed. The original independent checks were retained, with the 3D result replaced by the new browser check. All ten export consistency checks passed. The two runs used separate disposable databases, so case IDs can repeat across folders.
+
+## Evidence
+
+- Python produced 277 passes, 2 browser skips and 1 expected failure in 55.13 seconds, without UTC deprecation warnings. All 13 Node tests and the separate 3 acoustic tests passed. Both skipped browser tests passed separately with Playwright and headless Brave. Whitespace validation passed against f31fdd0.
+- The regenerated fictional CASE-TEST-001 PDF covers the four required times and passed the local fixed-vocabulary document test alongside 002 and 003. It is a replacement, outside the ten scored fixtures. The original PDF remains unavailable.
+- The synthetic media run took 9.71 seconds. Uniform saturated fields were measured by hue before reporting red at 0 ms and blue at 2,000 ms. CLIP remains the fallback for other fields. Whisper captured the labelled phrase at 690 ms.
+- Default PANNs at 0.5 still missed the boom. The isolated QA adapter requires a bass-heavy attack with decaying energy and an overlapping PANNs explosion candidate at 0.02. The candidate retained its 4,160–5,120 ms interval and 0.0306 peak. The onset was 340 ms early. Shifting the sound one second produced a 5,120 ms onset. The speech/noise prefix and silence produced no detections. These are calibration checks on related signals. They provide no independent estimate of field accuracy or false alarms. Production thresholds are unchanged.
+- Extraction tests cover delayed streams, absent audio, silent audio without video, a simulated codec failure and noisy synthetic speech. Failed audio decoding now yields an extraction warning. Broader codec and noise coverage remains open.
+- Printing the dashboard report with 180 Hindi timeline entries yielded nine A4 pages. Extracted text retained the name and all 180 claim IDs. Sidebar, workspace header, agent bar and report controls were excluded.
+- The disposable second police account could download another investigator’s evidence. Report access was denied. The download audit now includes the case ID. The expected failure records this assignment gap outside the existing rubric. Define assignment, sharing, privileged access, retention, deletion and legal-hold requirements before changing role-wide permissions or claiming compliance.
+
+## Browser measurements
+
+Headless Brave with software WebGL, 1100 × 800 CSS pixels, pinned 3d-force-graph 1.73.4, local graph data with two links per node. Each real pointer click selected the intended node. No visible captions overlapped or clipped. External resources were intercepted and the pinned graph bundle loaded locally. The historical 2D layout and mobile baseline is in archived-density.json.
+
+| Nodes | 2D layout ms | 3D captions visible by ms | Captions shown | Projected chord crossings | JS heap MB |
+|---|---:|---:|---:|---:|---:|
+| 50 | 26.3 | 1437 | 28 | 195 | 18.6 |
+| 100 | 29.0 | 534 | 35 | 397 | 18.5 |
+| 250 | 18.8 | 792 | 15 | 1764 | 30.8 |
+
+Single observations during concurrent tests include browser scrolling and startup. Crossings count proper intersections between projected link endpoints, excluding shared endpoints. Curved links can differ. Heap samples exclude GPU and native allocations.
+
+## Standards
+
+Review against f31fdd0 covered the timeline upgrade, working tree and untracked additions. Four correctness findings concerned stale vault decisions, retained graph controls after an unavailable response, failed publication lookup and reassigned acoustic intervals. The changes project explicit nulls for missing audited fields, detach stale controls, separate failed and empty publication states with retry, and preserve the measured PANNs interval. Two maintainability findings concerned duplicated publication guards and pickup vocabulary. Added a post-download guard and shared the Hindi pickup pattern. Some stale-response checks remain repeated.
+
+## Spec
+
+Five findings concerned publication failure, unaudited decisions, role nouns, replay labelling and assignment scope. The publication and audit regressions now pass. Expanded exclusions cover additional Hindi roles and pronouns plus English job titles. Unknown nouns can still be mistaken for names. Rubric entries now describe recorded runs. The assignment gap and general media accuracy remain open.
+
+Review totals were six standards findings and five specification findings. The most consequential issue on both axes was an unaudited decision overriding the recorded verdict.
+
+## Reproduction
+
+Use disposable database, storage and vault paths, test-only credentials, disabled vault autosync and local model endpoints. Never point these checks at real evidence. From the repository directory, set REPLAY to this extracted archive. Use the app Python environment with local pretrained assets and a Playwright environment with GRAPH_JS set to the pinned bundle and CHROMIUM to the browser executable.
+
+```bash
+VALIDATION_PDFS="$PWD/sample_cases" REPLAY_PDF="$PWD/sample_cases/CASE-VALIDATION-002_EVIDENCE.pdf" python -m pytest -q -rs tests
+node --test tests/*.cjs
+python -m scripts.check_phase3 "$REPLAY/cases"
+python -m scripts.score_phase4 "$REPLAY/cases" --independent "$REPLAY/independent-checks.json"
+git diff --check f31fdd0
+```
+
+For fresh synthetic media use scripts.qa_vision:app and scripts.qa_acoustic:create_app with Uvicorn's --factory option on the latter only. Use loopback addresses, a local Whisper checkpoint and MEDIA_LOCAL_REVIEW=0 to exercise the local adapters. Run scripts.phase3_qa with --only Media on a newly seeded disposable server. Keep the ordinary app.acoustic_service:app for default-threshold validation.
+
+## Historical fresh benchmark and original findings
+
 The ten-case benchmark scored **95.5/100** on the published weights. The project is **not ready**. The local vision probe mislabelled the opening frame, PANNs missed the labelled acoustic event, and the browser check did not establish reliable 3D selection.
 
 ## Changes

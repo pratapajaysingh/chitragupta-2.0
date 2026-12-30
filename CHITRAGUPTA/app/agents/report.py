@@ -85,8 +85,12 @@ def _render_report_dict(
         for match in re.finditer(r"\bCASE[- ]\d+\b", source_reference.sub("", str(claim.get("text") or "")), re.I)
         if match.group(0).replace(" ", "-").upper() != case_id.upper()})
 
-    external_refs = sorted({match[1] for claim in claims
-                            for match in source_reference.finditer(str(claim.get("text") or ""))})
+    external_citations = {}
+    for claim in claims:
+        for ref in dict.fromkeys(source_reference.findall(str(claim.get("text") or ""))):
+            external_citations.setdefault(ref, []).append({
+                key: claim.get(key) for key in ("claim_id", "source_file_id", "source_ref")
+            })
     categories = Counter(claim_context(c)["category"] for c in claims)
 
     report = {
@@ -96,7 +100,8 @@ def _render_report_dict(
         "created_by": case_meta.get("created_by", "unknown"),
         "case_created_at": case_meta.get("created_at", ""),
         "generated_at": generated_at,
-        "external_source_references": external_refs,
+        "external_source_references": sorted(external_citations),
+        "external_source_citations": external_citations,
         "case_reference_warnings": [
             f"Evidence text references {reference}, but this report is for workspace {case_id}. "
             "Confirm the case assignment before relying on the report."
@@ -324,6 +329,8 @@ async def current_report(case_id, saved):
 
     if sources(fresh) != sources(saved):
         return saved
+    if "generated_at" in saved:
+        fresh["generated_at"] = saved["generated_at"]
     if saved.get("analysis_status") == "partial":
         fresh.update(analysis_status="partial", unverified=saved.get("unverified", []))
     fresh.pop("report_hash_sha256")

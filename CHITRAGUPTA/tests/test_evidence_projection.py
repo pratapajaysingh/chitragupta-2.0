@@ -136,6 +136,31 @@ def test_objective_changes_priority_without_hiding_material_gaps():
     assert leads[1]["priority"] == "medium"
 
 
+def test_report_prioritizes_material_observations_and_preserves_source_references():
+    from app.agents.findings import source_attribution
+    from app.agents.report import _render_report_dict
+    from app.claim_semantics import extraction_context
+
+    texts = {
+        "CL-0001": "The routine maintenance check was logged at 08:00.",
+        "CL-0002": "According to the inventory ledger, parcel ZR-75 was missing at 10:00.",
+        "CL-0003": "External case reference: CASE-999.",
+        "CL-0004": "Workspace docket: CASE-801.",
+    }
+    claims = [
+        dict(claim_id=cid, text=body, source_file_id="EV-0001", source_ref=f"page {i}",
+             context=extraction_context(body, f"page {i}", "EV-0001", None))
+        for i, (cid, body) in enumerate(texts.items(), start=1)
+    ]
+    data = dict(claims=claims, evidence=[], entities=[], flags_survived=[], flags_explained=[], flags_pending=[])
+    report = _render_report_dict("CASE-001", {}, data, {}, "2026-12-30")
+    assert report["external_source_references"] == ["CASE-999"]
+    assert len(report["case_reference_warnings"]) == 1 and "CASE-801" in report["case_reference_warnings"][0]
+    assert report["findings"]["observations"][0].startswith("[CL-0002 | EV-0001 | page 2]")
+    row = next(c for c in report["all_claims"] if c["claim_id"] == "CL-0002")
+    assert source_attribution(row) == "Source described in artifact: inventory ledger"
+
+
 def test_dispute_caveat_and_resolution_survive_projections():
     from app.agents.findings import investigation_leads
 

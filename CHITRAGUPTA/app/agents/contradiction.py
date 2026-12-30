@@ -32,6 +32,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ..config import get_settings
+from ..claim_semantics import claim_context, extraction_context
 from ..vault.writer import VaultWriter, FlagInput, EntityRef
 
 logger = logging.getLogger(__name__)
@@ -330,7 +331,7 @@ def _check_departure_conflict(ca: dict, cb: dict) -> dict | None:
     return None
 
 
-_APPROX = re.compile(r"\b(?:approximately|approx\.?|about|around|roughly)\b", re.I)
+_APPROX = re.compile(r"\b(?:approximately|approx\.?|about|around|roughly|aproximadamente|environ)\b|लगभग", re.I)
 _CLOCKS = re.compile(r"\b([01]?\d|2[0-3]):([0-5]\d)\b")
 _APPROX_TOLERANCE_MINUTES = 5
 
@@ -341,7 +342,7 @@ def _qualify_times(text_a: str, text_b: str, description: str) -> str | None:
     if len(a) != 1 or len(b) != 1 or not (_APPROX.search(text_a) or _APPROX.search(text_b)):
         return description
     gap = abs((int(a[0][0]) * 60 + int(a[0][1])) - (int(b[0][0]) * 60 + int(b[0][1])))
-    if gap > _APPROX_TOLERANCE_MINUTES:
+    if gap == 0 or gap > _APPROX_TOLERANCE_MINUTES:
         return description
     carried = re.compile(r"\b(?:carrying|carried|holding)\b[^.;]*?\b(cooler|container|box|bag)\b", re.I)
     for one, other in ((text_a, text_b), (text_b, text_a)):
@@ -452,11 +453,14 @@ def _validated_pair(ca, cb, data):
             "entities": shared, "quote_a": qa, "quote_b": qb}
 
 
+_LOCAL_PERSON = ("UNIDENTIFIED-", "PERSON-unidentified-", "PERSON-unknown-")
+
+
 def _shared_entities(ca: dict, cb: dict) -> list[str]:
     """Return entity names shared between two claims."""
     ea = set(ca.get("entities", []))
     eb = set(cb.get("entities", []))
-    return sorted(key for key in ea & eb if not key.startswith(("UNIDENTIFIED-", "OBSERVED-", "EVENT-")))
+    return sorted(key for key in ea & eb if not key.startswith((*_LOCAL_PERSON, "OBSERVED-", "EVENT-")))
 
 
 def _check_time_conflict(ca: dict, cb: dict, max_travel_minutes: int) -> dict | None:
@@ -686,20 +690,56 @@ def _outside_scope(a,b):
     return False
 
 
+def _non_observation_vs_event(a, b):
+    contexts = [claim_context(c) if c.get("context") else
+                extraction_context(c["text"], c.get("source_ref") or "", c.get("source_file_id"), c.get("when"))
+                for c in (a, b)]
+    for first, second in (contexts, contexts[::-1]):
+        if first["observation_type"] != "non_observation":
+            continue
+        if second["observation_type"] in {"unknown", "reported_statement"}:
+            return True
+        if (second["observation_type"] == "firsthand_account" and first["claimant"] and second["claimant"]
+                and first["claimant"].casefold() != second["claimant"].casefold()):
+            return True
+    return False
+
+
 def _occurrence_condition(a, b):
-    clocks = [{match.group() for match in _CLOCKS.finditer(c["text"])} for c in (a, b)]
+    clocks = [list(_CLOCKS.finditer(c["text"])) for c in (a, b)]
     if any(len(values) > 1 for values in clocks):
         return "Identify which explicit time belongs to each assertion and whether both refer to one occurrence."
     times = [_parse_iso(source_time(c["text"])) for c in (a, b)]
+    if _different_clock_scope(a, b) or any(_APPROX.search(c["text"]) for c in (a, b)):
+        return "Establish the clock basis and precision for both reported observations."
     if all(times) and ((times[0].tzinfo is None) != (times[1].tzinfo is None) or times[0] != times[1]):
         return "Align the quoted dates and times before treating these as the same occurrence."
-    if all(clocks) and not all(times) and clocks[0] != clocks[1]:
+    if (times[0] is None) != (times[1] is None):
+        return "Establish the date and time of the statement without a complete quoted timestamp."
+    if all(clocks) and not all(times) and clocks[0][0].groups() != clocks[1][0].groups():
         return "Establish whether the different reported clocks describe one occurrence or separate events."
-    if _different_clock_scope(a, b):
-        return "Establish the clock basis for both reported observations."
     if not all(clocks) and a.get("when") != b.get("when"):
         return "Verify the different or missing claim timestamps against the original sources."
     return ""
+
+
+def _locations_on_different_days(a, b):
+    """Recognize dated point-in-time locations, whose states can change between days."""
+    dates = [_parse_iso(source_time(c["text"])) for c in (a, b)]
+    if not all(dates) or dates[0].date() == dates[1].date():
+        return False
+    timestamp = r"\d{4}-\d{2}-\d{2}"
+    clock = r"\d{1,2}:\d{2}"
+    for key in _shared_entities(a, b):
+        if not key.startswith("PERSON-"):
+            continue
+        person = re.escape(key.removeprefix("PERSON-").replace("-", " "))
+        position = rf"{person} was (?:inside|outside) (?:the )?[\w -]+?"
+        if all(re.fullmatch(rf"(?:On {timestamp} at {clock},\s+{position}|"
+                            rf"{position} at {clock} on {timestamp})[.!]?", c["text"].strip(), re.I)
+               for c in (a, b)):
+            return True
+    return False
 
 
 def _assess_pair(a, b, item):
@@ -729,16 +769,32 @@ def _assess_pair(a, b, item):
     if cited - {a["claim_id"], b["claim_id"]}:
         raise LLMError("Comparison cites unrelated claims")
     if classification in {"direct_contradiction", "apparent_conflict"}:
+        local_person = any(key.startswith(_LOCAL_PERSON) for c in (a, b) for key in c.get("entities", []))
+        if local_person and not any(key.startswith("PERSON-") for key in _shared_entities(a, b)):
+            classification = "insufficient_information"
+            rationale = "The sources do not establish that the local descriptions identify the same person."
+    if classification in {"direct_contradiction", "apparent_conflict"} and _non_observation_vs_event(a, b):
+        classification = "compatible"
+        rationale = "A witness's non-observation does not deny that the event occurred."
+        conditions = resolution = ""
+    if classification in {"direct_contradiction", "apparent_conflict"} and _locations_on_different_days(a, b):
+        classification = "compatible"
+        rationale = "The location statements describe different explicit dates and can both be true."
+        conditions = resolution = ""
+    if classification in {"direct_contradiction", "apparent_conflict"}:
         transition = _check_departure_conflict(a, b)
         if transition and transition["conflict_type"] == "needs_verification":
             classification = "open_verification_question"
             conditions = " ".join(filter(None, (conditions.strip(), transition["description"])))
     if classification == "direct_contradiction":
         occurrence = _occurrence_condition(a, b)
-        if occurrence:
+        if not _shared_entities(a, b) and not conditions.strip():
+            classification = "insufficient_information"
+            conditions = " ".join(filter(None, (conditions.strip(), "Establish a shared subject from the sources.")))
+        elif occurrence:
             classification = "open_verification_question"
             conditions = " ".join(filter(None, (conditions.strip(), occurrence)))
-        elif all(_CLOCKS.search(c["text"]) and _parse_iso(source_time(c["text"])) is None for c in (a, b)):
+        elif all(_parse_iso(source_time(c["text"])) is None for c in (a, b)):
             classification = "apparent_conflict"
             conditions = " ".join(filter(None, (conditions.strip(),
                 "Establish that the undated clocks refer to the same date and occurrence.")))
@@ -779,7 +835,7 @@ async def _compare_batches(pairs, state, assessments=None, *, deferred=None):
             from .evidence_graph import comparison_entity
             keys = sorted(comparison_entity(k, local) for k in c.get("entities") or [])
             return [c.get(k) for k in ("source_file_id", "source_ref", "text", "when")] + [keys]
-        return journal.key("comparison-v4", [fingerprint(c) for c in pair])
+        return journal.key("comparison-v6", [fingerprint(c) for c in pair])
 
     def append_assessment(pair, result):
         if assessments is not None:

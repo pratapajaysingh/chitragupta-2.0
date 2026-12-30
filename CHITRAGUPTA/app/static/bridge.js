@@ -1268,7 +1268,7 @@
                      ...(e.context?.qualifiers || []),
                      e.context?.underlying_source ? 'Described source: ' + e.context.underlying_source : '',
                      e.context?.source_excerpt ? 'Source excerpt: ' + e.context.source_excerpt : '',
-                     (e.context?.source_excerpt ? 'Extracted page text' : e.context?.extraction_text_basis)].filter(Boolean).join(' | '))].filter(Boolean).join('\n\n');
+                     (e.context?.source_excerpt ? e.context?.source_excerpt_basis : e.context?.extraction_text_basis)].filter(Boolean).join(' | '))].filter(Boolean).join('\n\n');
                 for (const file of new Set(events.map(e => e.source_file_id).filter(id => /^EV-\d+$/.test(id)))) {
                     const control = document.createElement('button');
                     control.className = 'btn-custom b text-xs m-1';

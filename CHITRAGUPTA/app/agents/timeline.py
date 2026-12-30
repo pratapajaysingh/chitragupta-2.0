@@ -32,6 +32,16 @@ _WINDOW_JOIN = {
     "desde": re.compile(r"\s+hasta\s+(?:aproximadamente\s+)?", re.I),
     "de": re.compile(r"\s+à\s+(?:environ\s+)?", re.I),
 }
+_HINDI_WINDOW_JOIN = re.compile(r"\s*(?:बजे\s+)?से\s*(?:लगभग\s+)?")
+_HINDI_WINDOW_END = re.compile(r"\s*(?:बजे\s+)?तक(?=\s|[।.!?,]|$)")
+_WINDOW_DATE = rf"(?:{_DATE}|\d{{1,2}}[/.]\d{{1,2}}(?:[/.]\d{{2,4}})?)"
+_WINDOW_DATE_PREFIX = re.compile(rf"\b(?:on\s+)?{_WINDOW_DATE}(?:T|\s+(?:at\s+)?)$", re.I)
+_WINDOW_SCOPE = re.compile(
+    rf"^\s*(?:[ap]\.?m\b\.?|(?:UTC|GMT)(?:\s*[+-]\d{{1,2}}(?::?\d{{2}})?)?\b"
+    rf"|(?:[ECMP][SD]T|[EC]ET|[EC]EST|IST|JST|KST|[AN][A-Z]{{1,3}}T)\b"
+    rf"|[A-Z][A-Z_]+/[A-Z][A-Z_]+(?:/[A-Z][A-Z_]+)?\b|(?:on\s+)?{_WINDOW_DATE}\b)",
+    re.I,
+)
 
 
 def _clock_value(text, clock):
@@ -50,30 +60,54 @@ def _clock_value(text, clock):
 
 def source_time(text):
     """Return the first literal source clock, preserving a locally attached date."""
+    if ambiguous_time_window(text):
+        return None
     recorded = recording_time_match(text)
     clock = next((match for match in _PDF_CLOCK.finditer(text)
                   if not recorded or match.span() != recorded.span("clock")), None)
     return _clock_value(text, clock) if clock else None
 
 
-def source_time_range(text):
-    """Keep explicit clock endpoints as written, without assigning a day or duration."""
+def _clock_window(text):
     recorded = recording_time_match(text)
     clocks = [clock for clock in _PDF_CLOCK.finditer(text)
               if not recorded or clock.span() != recorded.span("clock")]
     if len(clocks) != 2:
         return None
     start, end = clocks
-    cue = _WINDOW_OPEN.search(text[:start.start()])
-    if not cue or not _WINDOW_JOIN[cue["kind"].lower()].fullmatch(text[start.end():end.start()]):
+    prefix = text[:start.start()]
+    start_date = _WINDOW_DATE_PREFIX.search(prefix)
+    cue = _WINDOW_OPEN.search(prefix[:start_date.start()] if start_date else prefix)
+    separator = text[start.end():end.start()]
+    start_scope = _WINDOW_SCOPE.match(separator)
+    end_date = _WINDOW_DATE_PREFIX.search(separator)
+    separator = separator[start_scope.end() if start_scope else 0:end_date.start() if end_date else None]
+    suffix = text[end.end():]
+    end_scope = _WINDOW_SCOPE.match(suffix)
+    hindi_end = _HINDI_WINDOW_END.match(suffix[end_scope.end():] if end_scope else suffix)
+    if cue and _WINDOW_JOIN[cue["kind"].lower()].fullmatch(separator):
+        expression = text[cue.start():end.end()]
+    elif hindi_end and _HINDI_WINDOW_JOIN.fullmatch(separator):
+        expression = text[start.start():end.end() + hindi_end.end()]
+    else:
         return None
-    # A trailing date, zone, or meridiem can scope one or both endpoints. Keep
-    # clock-only windows here and allow the source text to retain other forms.
-    if any(clock["zone"] or _DATE_AFTER.match(text[clock.end():])
-           or re.match(r"\s*(?:a\.?m\.?|p\.?m\.?)\b", text[clock.end():], re.I)
-           for clock in clocks):
+    # The clock-only representation cannot preserve endpoint or whole-range scope.
+    scoped = any((start_date, end_date, start_scope, end_scope, start["zone"], end["zone"]))
+    return start, end, expression, scoped
+
+
+def ambiguous_time_window(text):
+    window = _clock_window(text)
+    return bool(window and window[3])
+
+
+def source_time_range(text):
+    """Keep explicit clock endpoints as written, without assigning a day or duration."""
+    window = _clock_window(text)
+    if not window or window[3]:
         return None
-    return {"start": start.group(), "end": end.group(), "expression": text[cue.start():end.end()]}
+    start, end, expression, _ = window
+    return {"start": start.group(), "end": end.group(), "expression": expression}
 
 
 def expand_events(claim: dict) -> list[dict]:
@@ -88,13 +122,21 @@ def expand_events(claim: dict) -> list[dict]:
             "source_ref": claim.get("source_ref")}
     # A full date-time already names its own instant; do not replace it.
     pdf = str(claim.get("source_ref") or "").startswith("page ")
-    clock_format = _PDF_CLOCK if pdf else _CLOCK
+    window = source_time_range(text)
+    if str(claim.get("source_ref") or "").startswith(("row ", "sheet ")):
+        context = claim.get("context") or {}
+        if excerpt := context.get("source_excerpt"):
+            text = " ".join(excerpt.split())
+            recorded = None
+            window = source_time_range(text)
+    if ambiguous_time_window(text):
+        return []
+    clock_format = _PDF_CLOCK if pdf or window else _CLOCK
     clocks = [m for m in clock_format.finditer(text) if not recorded or m.span() != recorded.span("clock")]
     if recorded and not clocks and when == recorded["clock"]:
         return []
-    if not clocks or (not pdf and not _CLOCK.fullmatch(str(when))):
+    if not clocks or (not pdf and not window and not _CLOCK.fullmatch(str(when))):
         return [dict(base, when=when, event_status="recorded", part="")]
-    window = source_time_range(text) if pdf else None
     events, previous_end = [], 0
     for number, clock in enumerate(clocks, start=1):
         lead = text[previous_end:clock.start()]

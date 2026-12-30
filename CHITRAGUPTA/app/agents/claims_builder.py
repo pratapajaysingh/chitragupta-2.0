@@ -25,10 +25,17 @@ from ..vault.writer import VaultWriter, ClaimInput, EntityRef
 from .. import llm as llm_client
 from .case_state import MediaClaim, build_case_state_graph
 from .entity_resolve import source_phrase
-from .timeline import source_time, source_time_range
+from .timeline import ambiguous_time_window, source_time, source_time_range
 from .movement import HINDI_PICKUP, MOVEMENT, PRESENCE
 
 logger = logging.getLogger(__name__)
+
+_PERSON_ROLE = re.compile(
+    r"(?:(?:a|an|the|el|la|un|una|le|une)\s+)?"
+    r"(?:visitor|courier|driver|guard|witness|clerk|person|individual|visiteur|visiteuse|témoin|"
+    r"chauffeur|gardien|livreur|personne|visitante|mensajer[oa]|testigo|conductor[ae]?|guardia|persona|"
+    r"आगंतुक|गवाह|चालक|कर्मचारी|व्यक्ति|पहरेदार)", re.I,
+)
 
 # Valid claim types (mirrors writer.py CLAIM_TYPES)
 CLAIM_TYPES = ("statement", "transaction", "video_event", "document_text")
@@ -411,6 +418,8 @@ async def run_claims_builder(
         # Even an exact model-selected substring can omit negation or qualifications.
         text = extracted_text[:4000]
         when = classified.get("when")
+        structured = source_ref.startswith(("row ", "sheet "))
+        statement = row["source_excerpt"] if structured else None
         if source_ref.startswith("page ") and ", chars " in source_ref:
             if not classified.get("analysis_error"):
                 classified["entities"] = _explicit_mentions(extracted_text, classified.get("entities") or [])
@@ -446,6 +455,10 @@ async def run_claims_builder(
                                               {"type": "person", "value": found[2]}]
         else:
             when = _without_invented_zone(when, extracted_text)
+            if statement is not None:
+                when = source_time(statement)
+            elif structured and ambiguous_time_window(extracted_text):
+                when = None
         confidence = classified.get("confidence")
         if confidence is not None:
             try:
@@ -463,6 +476,11 @@ async def run_claims_builder(
             ent_value = str(ent.get("value", "")).strip()
             if ent_value:
                 ent_value = source_phrase(ent_value, extracted_text)
+                if not source_ref.startswith("page "):
+                    grounded = _source_entities([dict(type=ent_type, value=ent_value)], extracted_text)
+                    if not grounded:
+                        continue
+                    ent_type, ent_value = grounded[0]["type"], grounded[0]["value"]
                 if source_ref.startswith("page "):
                     if ent_type in ("device","place","person"):
                         ent_value = re.sub(r"^(?:a|an|the|one)\s+", "", ent_value, flags=re.I)
@@ -472,6 +490,8 @@ async def run_claims_builder(
                             r"\bcase\s+(?:id|reference|number)\s*:\s*"+re.escape(ent_value)+r"(?!\w)",
                             extracted_text, re.I):
                         continue
+            if ent_type == "person" and _PERSON_ROLE.fullmatch(ent_value):
+                continue
             if ent_type in ENTITY_TYPES and ent_value and EntityRef(ent_type, ent_value) not in entity_refs:
                 entity_refs.append(EntityRef(ent_type, ent_value))
         known_people = {e.value for e in entity_refs if e.entity_type == "person"}
@@ -493,8 +513,11 @@ async def run_claims_builder(
         try:
             context = extraction_context(extracted_text, source_ref, file_id, when, row["source_excerpt"],
                                          classified.get("semantics"))
-            if source_ref.startswith("page ") and (window := source_time_range(extracted_text)):
-                context.update(time_range=window, temporal_expression=window["expression"], time_precision="range")
+            if ((structured or source_ref.startswith("page "))
+                    and (window := source_time_range(statement if statement is not None else extracted_text))):
+                when = window["start"]
+                context.update(event_time=when, time_range=window, temporal_expression=window["expression"],
+                               time_precision="range")
             claim_input = ClaimInput(
                 claim_id=claim_id,
                 source_file_id=file_id,

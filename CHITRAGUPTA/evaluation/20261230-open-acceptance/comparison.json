@@ -1,0 +1,818 @@
+{
+  "stage": "comparison",
+  "cohort": "continuation",
+  "label_version": 1,
+  "fixture_revision": "ffbed57041492e0a21f6ae7c60a2cdf825965a62",
+  "model": "qwen/qwen4-35b-a3b",
+  "stage_timeout": 80,
+  "endpoint_host": "integrate.api.nvidia.com",
+  "stage_deadlines": [],
+  "seconds": 51.869,
+  "calls": [
+    {
+      "stage": "comparison",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 2080,
+      "case_ids": [
+        "pump-position",
+        "single-frame-count",
+        "headcount-scope"
+      ],
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 522,
+        "prompt_tokens": 561,
+        "total_tokens": 1083,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "raw_response": {
+        "id": "chatcmpl-013c720f-43df-4683-a605-8f2c47ee8acd",
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "content": "```json\n{\n  \"P0\": {\n    \"classification\": \"direct_contradiction\",\n    \"description\": \"Both statements place Nola at the same location (pump house), at the same time (2026-06-02T14:20), with mutually exclusive spatial claims: 'inside' versus 'outside.' These cannot both be true simultaneously.\",\n    \"conditions\": \"\",\n    \"resolution\": \"\",\n    \"quote_a\": \"Nola was inside the pump house\",\n    \"quote_b\": \"Nola was outside the pump house\"\n  },\n  \"P1\": {\n    \"classification\": \"direct_contradiction\",\n    \"description\": \"Both statements reference the same frame (F19) of the same inspection record (R6) at the same timestamp (2026-06-02T13:24) and assert mutually exclusive crate counts: exactly three versus exactly five. These cannot both be true.\",\n    \"conditions\": \"\",\n    \"resolution\": \"\",\n    \"quote_a\": \"exactly three crates were visible in frame F19 of inspection record R6\",\n    \"quote_b\": \"exactly five crates were visible in frame F19 of inspection record R6\"\n  },\n  \"P2\": {\n    \"classification\": \"apparent_conflict\",\n    \"description\": \"The supervisor counted nine people 'in the east hall' while the usher counted six people 'in the east hall queue.' The scopes differ: the supervisor's count covers the entire east hall, whereas the usher's count is limited to the queue within that hall. The six in the queue could be a subset of the nine in the hall, so the counts are not necessarily mutually exclusive.\",\n    \"conditions\": \"The scope of each count differs (entire hall vs. queue within the hall). No timestamp is provided for either count, so it is unknown whether they were taken at the same moment. If the counts were simultaneous and the queue constituted the entire hall population, the numbers would conflict.\",\n    \"resolution\": \"Clarify whether the usher's count was a subset of the supervisor's count and whether both counts were taken at the same time.\",\n    \"quote_a\": \"The supervisor counted nine people in the east hall during the inspection\",\n    \"quote_b\": \"The usher counted six people in the east hall queue during the inspection\"\n  }\n}\n```",
+              "role": "assistant"
+            }
+          }
+        ],
+        "created": 1798637819,
+        "model": "qwen/qwen4-35b-a3b",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 522,
+          "prompt_tokens": 561,
+          "total_tokens": 1083,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "seconds": 11.504
+    },
+    {
+      "stage": "comparison",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 2075,
+      "case_ids": [
+        "container-label",
+        "repeated-clock",
+        "transfer-order"
+      ],
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 737,
+        "prompt_tokens": 472,
+        "total_tokens": 1209,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "raw_response": {
+        "id": "chatcmpl-c3395f82-e215-4ea8-bf9a-aadaed91801f",
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "content": "```json\n{\n  \"P0\": {\n    \"classification\": \"open_verification_question\",\n    \"description\": \"The inspection sheet reports container M7 sealed at the checkpoint while the intake sheet reports container M7 open at the checkpoint. However, the intake sheet itself discloses that two containers carried an M7 label that day, so the two statements may refer to different physical containers sharing the same label. The apparent conflict is therefore not necessarily a direct contradiction but requires disambiguation of which container each source actually observed.\",\n    \"conditions\": \"It is unconfirmed whether both sources refer to the same physical container or to two distinct containers that both bore an M7 label. The intake sheet explicitly notes the label ambiguity.\",\n    \"resolution\": \"Request the container serial numbers or unique identifiers recorded on the inspection sheet and the intake sheet to determine whether they describe the same physical container or two different containers sharing the M7 label.\",\n    \"quote_a\": \"My inspection sheet says container M7 was sealed at the checkpoint.\",\n    \"quote_b\": \"The intake sheet says container M7 was open at the checkpoint. Two containers had an M7 label that day.\"\n  },\n  \"P1\": {\n    \"classification\": \"open_verification_question\",\n    \"description\": \"One source states the east lift jammed at 07:15 and that the clock appears on both daily shift sheets; the other states the east lift ran normally at 07:15 but the copy has no shift date. The second source's lack of a shift date means the two accounts may describe different days, which would make them compatible. The conflict is apparent but cannot be confirmed as a direct contradiction without establishing that both refer to the same shift date.\",\n    \"conditions\": \"The second source lacks a shift date, so it is unknown whether the two accounts describe the same day. The first source's claim that the clock appears on both shift sheets does not by itself confirm the second source's copy is from the same day.\",\n    \"resolution\": \"Request the shift date associated with the second source's copy of the shift sheet, or cross-reference the second source's copy against the dated shift sheets to confirm whether both accounts pertain to the same day.\",\n    \"quote_a\": \"The east lift jammed at 07:15. That clock appears on both daily shift sheets.\",\n    \"quote_b\": \"The east lift ran normally at 07:15. The copy has no shift date.\"\n  },\n  \"P2\": {\n    \"classification\": \"compatible\",\n    \"description\": \"The first source asserts, based on the porter's account, that parcel Q17 reached the annex before the main count. The second source confirms the annex tally lists parcel Q17 but provides no delivery time, and asks whether the handover can be timed against the main count. The second source does not contradict the first; it simply lacks the temporal data needed to independently verify the porter's claim. The two statements are consistent with each other.\",\n    \"conditions\": \"The annex tally's silence on delivery time means the porter's timing claim cannot be independently corroborated from that source alone.\",\n    \"resolution\": \"\",\n    \"quote_a\": \"Parcel Q17 reached the annex before the main count, according to the porter.\",\n    \"quote_b\": \"The annex tally lists parcel Q17 but gives no delivery time. Can the handover be timed against the main count?\"\n  }\n}\n```",
+              "role": "assistant"
+            }
+          }
+        ],
+        "created": 1798637818,
+        "model": "qwen/qwen4-35b-a3b",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 737,
+          "prompt_tokens": 472,
+          "total_tokens": 1209,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "seconds": 8.258
+    },
+    {
+      "stage": "comparison",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1996,
+      "case_ids": [
+        "repeated-dated",
+        "limited-visibility",
+        "source-local-person"
+      ],
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 540,
+        "prompt_tokens": 488,
+        "total_tokens": 1028,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "raw_response": {
+        "id": "chatcmpl-fb9aa8c2-b290-4480-8e89-7572a71f5b2b",
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "content": "```json\n{\n  \"P0\": {\n    \"classification\": \"compatible\",\n    \"description\": \"The two statements place Nola in different locations at the same clock time but on different dates (June 2 vs. June 3). There is no logical inconsistency in Nola being inside the pump house on one day and outside it the next.\",\n    \"conditions\": \"\",\n    \"resolution\": \"\",\n    \"quote_a\": \"On 2026-06-02 at 07:15, Nola was inside the pump house.\",\n    \"quote_b\": \"On 2026-06-03 at 07:15, Nola was outside the pump house.\"\n  },\n  \"P1\": {\n    \"classification\": \"compatible\",\n    \"description\": \"The first statement is a declaration of non-observation (the speaker could not see whether anyone crossed), while the second is a positive assertion that Nola did cross. These are not mutually exclusive: a failure to observe does not contradict the occurrence of the event. The rain and footbridge context is shared, but one statement concerns perceptual limitation and the other concerns the fact itself.\",\n    \"conditions\": \"The rain event referenced in both statements is assumed to be the same occurrence; no timestamp is provided to confirm this.\",\n    \"resolution\": \"Establish whether both statements refer to the same rain event and the same time window.\",\n    \"quote_a\": \"I could not see whether anyone crossed the footbridge during the rain.\",\n    \"quote_b\": \"Nola crossed the footbridge during the rain.\"\n  },\n  \"P2\": {\n    \"classification\": \"compatible\",\n    \"description\": \"The two statements use the label 'Witness 2' in different, explicitly independent numbering systems (one interview, one separate intake register). The text itself acknowledges the numbering was assigned independently, so the same label can legitimately refer to different individuals in different contexts. No contradiction arises because the scope of each label is distinct.\",\n    \"conditions\": \"The independence of the two numbering systems is asserted but not independently verified.\",\n    \"resolution\": \"Confirm that the two numbering systems are indeed independent and that 'Witness 2' in each system refers to a different person.\",\n    \"quote_a\": \"The person described as Witness 2 in this interview was by the desk.\",\n    \"quote_b\": \"Witness 2 in a separate intake register was in the courtyard. Its numbering was assigned independently.\"\n  }\n}\n```",
+              "role": "assistant"
+            }
+          }
+        ],
+        "created": 1798637827,
+        "model": "qwen/qwen4-35b-a3b",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 540,
+          "prompt_tokens": 488,
+          "total_tokens": 1028,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "seconds": 8.382
+    },
+    {
+      "stage": "comparison",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1926,
+      "case_ids": [
+        "source-local-object",
+        "separate-subjects",
+        "shared-location-unrelated"
+      ],
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 495,
+        "prompt_tokens": 419,
+        "total_tokens": 914,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "raw_response": {
+        "id": "chatcmpl-dfe76cb6-33f7-49c8-abfa-bc2164dcd8d7",
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "content": "```json\n{\n  \"P0\": {\n    \"classification\": \"apparent_conflict\",\n    \"description\": \"Both statements concern Item 4 (a bag) and its strap condition, but one source reports a torn strap while the other reports no torn strap. The two sources are independently numbered inventories, so it is unclear whether they reference the same physical item, the same point in time, or the same scope of inspection. The conflict is apparent rather than a direct contradiction because the shared identity of 'Item 4' across two independent numbering systems is not established.\",\n    \"conditions\": \"It is unconfirmed that 'Item 4' in the photograph and 'Item 4' in the independently numbered inventory refer to the same physical bag, at the same time, and within the same scope of assessment.\",\n    \"resolution\": \"Cross-reference the two inventories to confirm whether Item 4 denotes the same bag in both records, and verify whether the strap condition changed between the two recording dates.\",\n    \"quote_a\": \"the bag tagged Item 4 had a torn strap\",\n    \"quote_b\": \"Item 4 was a bag without a torn strap\"\n  },\n  \"P1\": {\n    \"classification\": \"unrelated\",\n    \"description\": \"The first statement concerns draining a roof cistern for winter storage; the second concerns the canteen receiving a carton of menus on a Monday. These involve entirely different subjects, locations, and events with no shared reference point.\",\n    \"conditions\": \"\",\n    \"resolution\": \"\",\n    \"quote_a\": \"The roof cistern was drained for winter storage.\",\n    \"quote_b\": \"The canteen received a carton of menus on Monday.\"\n  },\n  \"P2\": {\n    \"classification\": \"unrelated\",\n    \"description\": \"The first statement describes painting the annex roof green during a scheduled renovation; the second describes a visitor returning an umbrella to the annex reception desk. While both reference the annex, the subjects, events, and scopes are entirely different with no logical connection.\",\n    \"conditions\": \"\",\n    \"resolution\": \"\",\n    \"quote_a\": \"The annex roof was painted green during a scheduled renovation.\",\n    \"quote_b\": \"A visitor returned an umbrella to the annex reception desk.\"\n  }\n}\n```",
+              "role": "assistant"
+            }
+          }
+        ],
+        "created": 1798637826,
+        "model": "qwen/qwen4-35b-a3b",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 495,
+          "prompt_tokens": 419,
+          "total_tokens": 914,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "seconds": 5.124
+    },
+    {
+      "stage": "written_to_media",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1604,
+      "case_ids": [
+        "same-scene"
+      ],
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 170,
+        "prompt_tokens": 361,
+        "total_tokens": 531,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "raw_response": {
+        "id": "chatcmpl-c95f34f5-1ba3-4913-9e06-826152cd2775",
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "content": "```json\n{\n  \"assessments\": [\n    {\n      \"media_id\": \"EV-9501\",\n      \"classification\": \"compatible\",\n      \"written_quote\": \"The cart moved toward the north exit in the loading-dock clip.\",\n      \"media_quote\": \"A cart rolls toward the north exit of the loading dock.\",\n      \"anchor_quote\": \"cart moved toward the north exit\",\n      \"explanation\": \"The written claim and the video observation describe the same event: a cart moving toward the north exit in a loading-dock setting. The wording differs slightly ('moved' vs. 'rolls') but the substance is consistent. No conflict is present.\",\n      \"conditions\": \"\",\n      \"resolution\": \"\"\n    }\n  ]\n}\n```",
+              "role": "assistant"
+            }
+          }
+        ],
+        "created": 1798637835,
+        "model": "qwen/qwen4-35b-a3b",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 170,
+          "prompt_tokens": 361,
+          "total_tokens": 531,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "seconds": 8.385
+    },
+    {
+      "stage": "written_to_media",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1607,
+      "case_ids": [
+        "sound-origin"
+      ],
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 200,
+        "prompt_tokens": 363,
+        "total_tokens": 563,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "raw_response": {
+        "id": "chatcmpl-93de278a-b1da-4b0d-9216-5cd75fd660c2",
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "content": "```json\n{\n  \"assessments\": [\n    {\n      \"media_id\": \"EV-9503\",\n      \"classification\": \"compatible\",\n      \"written_quote\": \"the roller shutter made the metal bang in the hallway audio\",\n      \"media_quote\": \"A sharp metallic bang is detected in the hallway recording.\",\n      \"anchor_quote\": \"metal bang in the hallway audio\",\n      \"explanation\": \"The written claim and the audio observation both reference a metallic bang in the hallway. The witness speculates about the cause (roller shutter), while the observation confirms the event (a sharp metallic bang) without attributing a source. A sound cannot identify its source or actor, so the witness's speculation about the roller shutter as the cause does not conflict with the observation. The two accounts are consistent with each other.\",\n      \"conditions\": \"\",\n      \"resolution\": \"\"\n    }\n  ]\n}\n```",
+              "role": "assistant"
+            }
+          }
+        ],
+        "created": 1798637838,
+        "model": "qwen/qwen4-35b-a3b",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 200,
+          "prompt_tokens": 363,
+          "total_tokens": 563,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "seconds": 3.069
+    },
+    {
+      "stage": "written_to_media",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1632,
+      "case_ids": [
+        "view-scope"
+      ],
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 417,
+        "prompt_tokens": 364,
+        "total_tokens": 781,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "raw_response": {
+        "id": "chatcmpl-0fa81f15-71e6-4c00-a4b2-c12c426444be",
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "content": "```json\n{\n  \"assessments\": [\n    {\n      \"media_id\": \"EV-9505\",\n      \"classification\": \"apparent_conflict\",\n      \"written_quote\": \"two visible people at the marked entrance\",\n      \"media_quote\": \"Three people are visible near the marked entrance in the loading-dock clip.\",\n      \"anchor_quote\": \"marked entrance\",\n      \"explanation\": \"The written claim states two visible people at the marked entrance in the loading-dock clip, while the video observation reports three people visible near the same marked entrance in the same clip. Both reference the same scene (loading-dock clip) and the same location (marked entrance), but the headcount differs (two vs. three). This is an apparent conflict rather than a direct contradiction because the video observation is a single-frame snapshot (frame_index 6, start_ms 2400) and a third person may have entered or become visible at a different moment, or the written claim may describe a different moment within the clip. However, on the evidence as stated, the counts do not align.\",\n      \"conditions\": \"Both sources reference the same loading-dock clip and the same marked entrance. The video observation is from a single frame (frame_index 6, start_ms 2400). It is unknown whether the written claim refers to the same temporal instant or a different moment within the clip. The field of view and set of people captured in the written claim versus the video frame cannot be confirmed to be identical.\",\n      \"resolution\": \"Review the full loading-dock clip to determine whether the number of visible people at the marked entrance varies over time. If the written claim and the video frame cover the same time window and field of view, the discrepancy in headcount (two vs. three) would need to be reconciled, potentially by identifying whether one person was occluded, off-camera, or miscounted.\"\n    }\n  ]\n}\n```",
+              "role": "assistant"
+            }
+          }
+        ],
+        "created": 1798637850,
+        "model": "qwen/qwen4-35b-a3b",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 417,
+          "prompt_tokens": 364,
+          "total_tokens": 781,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "seconds": 11.47
+    },
+    {
+      "stage": "written_to_media",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1642,
+      "case_ids": [
+        "unseen-endpoint"
+      ],
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 242,
+        "prompt_tokens": 366,
+        "total_tokens": 608,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "raw_response": {
+        "id": "chatcmpl-09b6dd96-b9cc-4376-89f8-49895ce28526",
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "content": "```json\n{\n  \"assessments\": [\n    {\n      \"media_id\": \"EV-9507\",\n      \"classification\": \"insufficient_information\",\n      \"written_quote\": \"The yellow trolley went fully through the south doorway in the warehouse clip.\",\n      \"media_quote\": \"A yellow trolley moves toward the south doorway, then leaves the camera view.\",\n      \"anchor_quote\": \"\",\n      \"explanation\": \"The written claim asserts the trolley went 'fully through' the south doorway. The video observation confirms a yellow trolley moving toward the south doorway and then leaving the camera view. However, leaving the camera view is not equivalent to confirming the trolley passed fully through the doorway; the trolley could have exited the field of view for reasons unrelated to completing passage through the doorway (e.g., camera angle, obstruction, or the trolley turning out of frame before or while at the doorway). The observation neither confirms nor denies the 'fully through' element, so no conflict or compatibility can be established.\",\n      \"conditions\": \"\",\n      \"resolution\": \"\"\n    }\n  ]\n}\n```",
+              "role": "assistant"
+            }
+          }
+        ],
+        "created": 1798637860,
+        "model": "qwen/qwen4-35b-a3b",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 242,
+          "prompt_tokens": 366,
+          "total_tokens": 608,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "seconds": 10.236
+    }
+  ],
+  "reported_tokens": {
+    "prompt_tokens": 3394,
+    "completion_tokens": 3323,
+    "total_tokens": 6717
+  },
+  "successful_calls": 8,
+  "request_limit": 12,
+  "max_completion_tokens_per_request": 1500,
+  "request_timeout": 30,
+  "halt": null,
+  "cumulative_requests": 8,
+  "cumulative_timeouts": 0,
+  "original_pdf": [],
+  "contexts": [],
+  "comparisons": [
+    {
+      "id": "pump-position",
+      "expected": "direct_contradiction",
+      "actual": "direct_contradiction",
+      "assessment": {
+        "classification": "direct_contradiction",
+        "rationale": "Both statements place Nola at the same location (pump house), at the same time (2026-06-02T14:20), with mutually exclusive spatial claims: 'inside' versus 'outside.' These cannot both be true simultaneously.",
+        "conditions": "",
+        "resolution": "",
+        "quote_a": "Nola was inside the pump house",
+        "quote_b": "Nola was outside the pump house",
+        "claim_a": "CL-9400",
+        "claim_b": "CL-9401",
+        "method": "written_model",
+        "basis": "model"
+      }
+    },
+    {
+      "id": "single-frame-count",
+      "expected": "direct_contradiction",
+      "actual": "direct_contradiction",
+      "assessment": {
+        "classification": "direct_contradiction",
+        "rationale": "Both statements reference the same frame (F19) of the same inspection record (R6) at the same timestamp (2026-06-02T13:24) and assert mutually exclusive crate counts: exactly three versus exactly five. These cannot both be true.",
+        "conditions": "",
+        "resolution": "",
+        "quote_a": "exactly three crates were visible in frame F19 of inspection record R6",
+        "quote_b": "exactly five crates were visible in frame F19 of inspection record R6",
+        "claim_a": "CL-9402",
+        "claim_b": "CL-9403",
+        "method": "written_model",
+        "basis": "model"
+      }
+    },
+    {
+      "id": "headcount-scope",
+      "expected": "apparent_conflict",
+      "actual": "apparent_conflict",
+      "assessment": {
+        "classification": "apparent_conflict",
+        "rationale": "The supervisor counted nine people 'in the east hall' while the usher counted six people 'in the east hall queue.' The scopes differ: the supervisor's count covers the entire east hall, whereas the usher's count is limited to the queue within that hall. The six in the queue could be a subset of the nine in the hall, so the counts are not necessarily mutually exclusive.",
+        "conditions": "The scope of each count differs (entire hall vs. queue within the hall). No timestamp is provided for either count, so it is unknown whether they were taken at the same moment. If the counts were simultaneous and the queue constituted the entire hall population, the numbers would conflict.",
+        "resolution": "Clarify whether the usher's count was a subset of the supervisor's count and whether both counts were taken at the same time.",
+        "quote_a": "The supervisor counted nine people in the east hall during the inspection",
+        "quote_b": "The usher counted six people in the east hall queue during the inspection",
+        "claim_a": "CL-9404",
+        "claim_b": "CL-9405",
+        "method": "written_model",
+        "basis": "model"
+      }
+    },
+    {
+      "id": "container-label",
+      "expected": "apparent_conflict",
+      "actual": "open_verification_question",
+      "assessment": {
+        "classification": "open_verification_question",
+        "rationale": "The inspection sheet reports container M7 sealed at the checkpoint while the intake sheet reports container M7 open at the checkpoint. However, the intake sheet itself discloses that two containers carried an M7 label that day, so the two statements may refer to different physical containers sharing the same label. The apparent conflict is therefore not necessarily a direct contradiction but requires disambiguation of which container each source actually observed.",
+        "conditions": "It is unconfirmed whether both sources refer to the same physical container or to two distinct containers that both bore an M7 label. The intake sheet explicitly notes the label ambiguity.",
+        "resolution": "Request the container serial numbers or unique identifiers recorded on the inspection sheet and the intake sheet to determine whether they describe the same physical container or two different containers sharing the M7 label.",
+        "quote_a": "My inspection sheet says container M7 was sealed at the checkpoint.",
+        "quote_b": "The intake sheet says container M7 was open at the checkpoint. Two containers had an M7 label that day.",
+        "claim_a": "CL-9406",
+        "claim_b": "CL-9407",
+        "method": "written_model",
+        "basis": "model"
+      }
+    },
+    {
+      "id": "repeated-clock",
+      "expected": "open_verification_question",
+      "actual": "open_verification_question",
+      "assessment": {
+        "classification": "open_verification_question",
+        "rationale": "One source states the east lift jammed at 07:15 and that the clock appears on both daily shift sheets; the other states the east lift ran normally at 07:15 but the copy has no shift date. The second source's lack of a shift date means the two accounts may describe different days, which would make them compatible. The conflict is apparent but cannot be confirmed as a direct contradiction without establishing that both refer to the same shift date.",
+        "conditions": "The second source lacks a shift date, so it is unknown whether the two accounts describe the same day. The first source's claim that the clock appears on both shift sheets does not by itself confirm the second source's copy is from the same day.",
+        "resolution": "Request the shift date associated with the second source's copy of the shift sheet, or cross-reference the second source's copy against the dated shift sheets to confirm whether both accounts pertain to the same day.",
+        "quote_a": "The east lift jammed at 07:15. That clock appears on both daily shift sheets.",
+        "quote_b": "The east lift ran normally at 07:15. The copy has no shift date.",
+        "claim_a": "CL-9408",
+        "claim_b": "CL-9409",
+        "method": "written_model",
+        "basis": "model"
+      }
+    },
+    {
+      "id": "transfer-order",
+      "expected": "open_verification_question",
+      "actual": "compatible",
+      "assessment": {
+        "classification": "compatible",
+        "rationale": "The first source asserts, based on the porter's account, that parcel Q17 reached the annex before the main count. The second source confirms the annex tally lists parcel Q17 but provides no delivery time, and asks whether the handover can be timed against the main count. The second source does not contradict the first; it simply lacks the temporal data needed to independently verify the porter's claim. The two statements are consistent with each other.",
+        "conditions": "The annex tally's silence on delivery time means the porter's timing claim cannot be independently corroborated from that source alone.",
+        "resolution": "",
+        "quote_a": "Parcel Q17 reached the annex before the main count, according to the porter.",
+        "quote_b": "The annex tally lists parcel Q17 but gives no delivery time. Can the handover be timed against the main count?",
+        "claim_a": "CL-9410",
+        "claim_b": "CL-9411",
+        "method": "written_model",
+        "basis": "model"
+      }
+    },
+    {
+      "id": "repeated-dated",
+      "expected": "compatible",
+      "actual": "compatible",
+      "assessment": {
+        "classification": "compatible",
+        "rationale": "The two statements place Nola in different locations at the same clock time but on different dates (June 2 vs. June 3). There is no logical inconsistency in Nola being inside the pump house on one day and outside it the next.",
+        "conditions": "",
+        "resolution": "",
+        "quote_a": "On 2026-06-02 at 07:15, Nola was inside the pump house.",
+        "quote_b": "On 2026-06-03 at 07:15, Nola was outside the pump house.",
+        "claim_a": "CL-9412",
+        "claim_b": "CL-9413",
+        "method": "written_model",
+        "basis": "model"
+      }
+    },
+    {
+      "id": "limited-visibility",
+      "expected": "compatible",
+      "actual": "compatible",
+      "assessment": {
+        "classification": "compatible",
+        "rationale": "The first statement is a declaration of non-observation (the speaker could not see whether anyone crossed), while the second is a positive assertion that Nola did cross. These are not mutually exclusive: a failure to observe does not contradict the occurrence of the event. The rain and footbridge context is shared, but one statement concerns perceptual limitation and the other concerns the fact itself.",
+        "conditions": "The rain event referenced in both statements is assumed to be the same occurrence; no timestamp is provided to confirm this.",
+        "resolution": "Establish whether both statements refer to the same rain event and the same time window.",
+        "quote_a": "I could not see whether anyone crossed the footbridge during the rain.",
+        "quote_b": "Nola crossed the footbridge during the rain.",
+        "claim_a": "CL-9414",
+        "claim_b": "CL-9415",
+        "method": "written_model",
+        "basis": "model"
+      }
+    },
+    {
+      "id": "source-local-person",
+      "expected": "insufficient_information",
+      "actual": "compatible",
+      "assessment": {
+        "classification": "compatible",
+        "rationale": "The two statements use the label 'Witness 2' in different, explicitly independent numbering systems (one interview, one separate intake register). The text itself acknowledges the numbering was assigned independently, so the same label can legitimately refer to different individuals in different contexts. No contradiction arises because the scope of each label is distinct.",
+        "conditions": "The independence of the two numbering systems is asserted but not independently verified.",
+        "resolution": "Confirm that the two numbering systems are indeed independent and that 'Witness 2' in each system refers to a different person.",
+        "quote_a": "The person described as Witness 2 in this interview was by the desk.",
+        "quote_b": "Witness 2 in a separate intake register was in the courtyard. Its numbering was assigned independently.",
+        "claim_a": "CL-9416",
+        "claim_b": "CL-9417",
+        "method": "written_model",
+        "basis": "model"
+      }
+    },
+    {
+      "id": "source-local-object",
+      "expected": "insufficient_information",
+      "actual": "apparent_conflict",
+      "assessment": {
+        "classification": "apparent_conflict",
+        "rationale": "Both statements concern Item 4 (a bag) and its strap condition, but one source reports a torn strap while the other reports no torn strap. The two sources are independently numbered inventories, so it is unclear whether they reference the same physical item, the same point in time, or the same scope of inspection. The conflict is apparent rather than a direct contradiction because the shared identity of 'Item 4' across two independent numbering systems is not established.",
+        "conditions": "It is unconfirmed that 'Item 4' in the photograph and 'Item 4' in the independently numbered inventory refer to the same physical bag, at the same time, and within the same scope of assessment.",
+        "resolution": "Cross-reference the two inventories to confirm whether Item 4 denotes the same bag in both records, and verify whether the strap condition changed between the two recording dates.",
+        "quote_a": "the bag tagged Item 4 had a torn strap",
+        "quote_b": "Item 4 was a bag without a torn strap",
+        "claim_a": "CL-9418",
+        "claim_b": "CL-9419",
+        "method": "written_model",
+        "basis": "model"
+      }
+    },
+    {
+      "id": "separate-subjects",
+      "expected": "unrelated",
+      "actual": "unrelated",
+      "assessment": {
+        "classification": "unrelated",
+        "rationale": "The first statement concerns draining a roof cistern for winter storage; the second concerns the canteen receiving a carton of menus on a Monday. These involve entirely different subjects, locations, and events with no shared reference point.",
+        "conditions": "",
+        "resolution": "",
+        "quote_a": "The roof cistern was drained for winter storage.",
+        "quote_b": "The canteen received a carton of menus on Monday.",
+        "claim_a": "CL-9420",
+        "claim_b": "CL-9421",
+        "method": "written_model",
+        "basis": "model"
+      }
+    },
+    {
+      "id": "shared-location-unrelated",
+      "expected": "unrelated",
+      "actual": "unrelated",
+      "assessment": {
+        "classification": "unrelated",
+        "rationale": "The first statement describes painting the annex roof green during a scheduled renovation; the second describes a visitor returning an umbrella to the annex reception desk. While both reference the annex, the subjects, events, and scopes are entirely different with no logical connection.",
+        "conditions": "",
+        "resolution": "",
+        "quote_a": "The annex roof was painted green during a scheduled renovation.",
+        "quote_b": "A visitor returned an umbrella to the annex reception desk.",
+        "claim_a": "CL-9422",
+        "claim_b": "CL-9423",
+        "method": "written_model",
+        "basis": "model"
+      }
+    }
+  ],
+  "written_to_media": [
+    {
+      "id": "same-scene",
+      "expected": "compatible",
+      "actual": null,
+      "assessment": null
+    },
+    {
+      "id": "sound-origin",
+      "expected": "insufficient_information",
+      "actual": null,
+      "assessment": null
+    },
+    {
+      "id": "view-scope",
+      "expected": "apparent_conflict",
+      "actual": null,
+      "assessment": null
+    },
+    {
+      "id": "unseen-endpoint",
+      "expected": "open_verification_question",
+      "actual": null,
+      "assessment": null
+    }
+  ],
+  "media_unavailable_claim_ids": [
+    "CL-9500",
+    "CL-9502",
+    "CL-9504",
+    "CL-9506"
+  ],
+  "written_to_media_class_metrics": {
+    "apparent_conflict": {
+      "support": 1,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": 0.0
+    },
+    "compatible": {
+      "support": 1,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": 0.0
+    },
+    "direct_contradiction": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "insufficient_information": {
+      "support": 1,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": 0.0
+    },
+    "open_verification_question": {
+      "support": 1,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": 0.0
+    },
+    "unrelated": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    }
+  },
+  "completed": {
+    "original_pdf": 0,
+    "contexts": 0,
+    "comparisons": 12
+  },
+  "unevaluated": {
+    "original_pdf": [],
+    "contexts": [],
+    "comparisons": [],
+    "written_to_media": [
+      "same-scene",
+      "sound-origin",
+      "view-scope",
+      "unseen-endpoint"
+    ]
+  },
+  "context_metrics": {
+    "checks": 0,
+    "exact_matches": 0,
+    "correct": 0,
+    "expected": 0,
+    "predictions": 0,
+    "precision": null,
+    "recall": null
+  },
+  "extraction_category_metrics": {
+    "administrative": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "context": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "document_metadata": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "incident_assertion": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "source_qualification": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    }
+  },
+  "comparison_metrics": {
+    "checks": 12,
+    "exact_matches": 8,
+    "correct": 8,
+    "expected": 12,
+    "predictions": 12,
+    "precision": 0.6666666666666666,
+    "recall": 0.6666666666666666
+  },
+  "comparison_class_metrics": {
+    "apparent_conflict": {
+      "support": 2,
+      "predicted": 2,
+      "true_positive": 1,
+      "precision": 0.5,
+      "recall": 0.5
+    },
+    "compatible": {
+      "support": 2,
+      "predicted": 4,
+      "true_positive": 2,
+      "precision": 0.5,
+      "recall": 1.0
+    },
+    "direct_contradiction": {
+      "support": 2,
+      "predicted": 2,
+      "true_positive": 2,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "insufficient_information": {
+      "support": 2,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": 0.0
+    },
+    "open_verification_question": {
+      "support": 2,
+      "predicted": 2,
+      "true_positive": 1,
+      "precision": 0.5,
+      "recall": 0.5
+    },
+    "unrelated": {
+      "support": 2,
+      "predicted": 2,
+      "true_positive": 2,
+      "precision": 1.0,
+      "recall": 1.0
+    }
+  },
+  "comparison_errors": [],
+  "observed_critical_failures": []
+}

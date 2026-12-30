@@ -1,0 +1,439 @@
+{
+  "stage": "extraction",
+  "cohort": "original",
+  "model": "qwen/qwen4-35b-a3b",
+  "stage_timeout": 75,
+  "endpoint_host": "integrate.api.nvidia.com",
+  "stage_deadlines": [
+    "Non-PDF extraction"
+  ],
+  "seconds": 75.006,
+  "calls": [
+    {
+      "stage": "extraction",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1836,
+      "status": "deadline_or_cancelled",
+      "seconds": 35.013
+    },
+    {
+      "stage": "extraction",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1880,
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 381,
+        "prompt_tokens": 399,
+        "total_tokens": 780,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "seconds": 19.081
+    },
+    {
+      "stage": "extraction",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1981,
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 465,
+        "prompt_tokens": 423,
+        "total_tokens": 888,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "seconds": 25.594
+    },
+    {
+      "stage": "extraction",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1710,
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 164,
+        "prompt_tokens": 388,
+        "total_tokens": 552,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "seconds": 22.195
+    },
+    {
+      "stage": "extraction",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1736,
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 194,
+        "prompt_tokens": 391,
+        "total_tokens": 585,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "seconds": 16.275
+    },
+    {
+      "stage": "extraction",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1741,
+      "status": "deadline_or_cancelled",
+      "seconds": 9.948
+    },
+    {
+      "stage": "extraction",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1706,
+      "status": "deadline_or_cancelled",
+      "seconds": 6.026
+    }
+  ],
+  "reported_tokens": {
+    "prompt_tokens": 1601,
+    "completion_tokens": 1204,
+    "total_tokens": 2805
+  },
+  "successful_calls": 4,
+  "request_limit": 12,
+  "max_completion_tokens_per_request": 1500,
+  "original_pdf": [
+    {
+      "ref": "page 1, chars 77-97",
+      "exact_excerpt": true,
+      "provider_classified": false,
+      "error": "PDF classification timeout after retry",
+      "category": "unclassified",
+      "expected_category": "context"
+    },
+    {
+      "ref": "page 1, chars 502-550",
+      "exact_excerpt": true,
+      "provider_classified": false,
+      "error": "PDF classification timeout after retry",
+      "category": "unclassified",
+      "expected_category": "incident_assertion"
+    },
+    {
+      "ref": "page 1, chars 1430-1481, statement, speaker Leena Kapoor",
+      "exact_excerpt": true,
+      "provider_classified": true,
+      "error": null,
+      "category": "source_qualification",
+      "expected_category": "source_qualification"
+    }
+  ],
+  "contexts": [
+    {
+      "id": "ctx-en-explicit",
+      "provider_classified": true,
+      "expected": {
+        "underlying_source": "signed gate register",
+        "observation_type": "unknown",
+        "polarity": "unknown",
+        "qualifiers": [],
+        "category": "incident_assertion"
+      },
+      "live_actual": {
+        "underlying_source": "signed gate register",
+        "observation_type": "unknown",
+        "polarity": "unknown",
+        "qualifiers": [],
+        "category": "source_qualification"
+      },
+      "fallback_actual": null,
+      "error": null
+    },
+    {
+      "id": "ctx-en-absent",
+      "provider_classified": true,
+      "expected": {
+        "underlying_source": null,
+        "observation_type": "unknown",
+        "polarity": "unknown",
+        "qualifiers": [],
+        "category": "incident_assertion"
+      },
+      "live_actual": {
+        "underlying_source": null,
+        "observation_type": "unknown",
+        "polarity": "unknown",
+        "qualifiers": [
+          "after lunch"
+        ],
+        "category": "incident_assertion"
+      },
+      "fallback_actual": null,
+      "error": null
+    },
+    {
+      "id": "ctx-en-ambiguous",
+      "provider_classified": true,
+      "expected": {
+        "underlying_source": null,
+        "observation_type": "unknown",
+        "polarity": "unknown",
+        "qualifiers": [
+          "perhaps"
+        ],
+        "category": "source_qualification"
+      },
+      "live_actual": {
+        "underlying_source": null,
+        "observation_type": "unknown",
+        "polarity": "unknown",
+        "qualifiers": [
+          "perhaps"
+        ],
+        "category": "source_qualification"
+      },
+      "fallback_actual": null,
+      "error": null
+    },
+    {
+      "id": "ctx-es-explicit",
+      "provider_classified": false,
+      "expected": {
+        "underlying_source": "el libro de guardia firmado",
+        "observation_type": "unknown",
+        "polarity": "unknown",
+        "qualifiers": [
+          "aproximadamente"
+        ],
+        "category": "incident_assertion"
+      },
+      "live_actual": null,
+      "fallback_actual": {
+        "underlying_source": "el libro de guardia firmado",
+        "observation_type": "unknown",
+        "polarity": "unknown",
+        "qualifiers": [
+          "aproximadamente"
+        ],
+        "category": "unclassified"
+      },
+      "error": "Non-PDF extraction stage deadline"
+    },
+    {
+      "id": "ctx-es-observation",
+      "provider_classified": false,
+      "expected": {
+        "underlying_source": null,
+        "observation_type": "non_observation",
+        "polarity": "negative",
+        "qualifiers": [],
+        "category": "source_qualification"
+      },
+      "live_actual": null,
+      "fallback_actual": {
+        "underlying_source": null,
+        "observation_type": "non_observation",
+        "polarity": "negative",
+        "qualifiers": [],
+        "category": "source_qualification"
+      },
+      "error": "Non-PDF extraction stage deadline"
+    },
+    {
+      "id": "ctx-fr-explicit",
+      "provider_classified": true,
+      "expected": {
+        "underlying_source": "le registre d'entrée",
+        "observation_type": "unknown",
+        "polarity": "unknown",
+        "qualifiers": [
+          "vers"
+        ],
+        "category": "incident_assertion"
+      },
+      "live_actual": {
+        "underlying_source": "le registre d'entrée",
+        "observation_type": "unknown",
+        "polarity": "unknown",
+        "qualifiers": [
+          "vers"
+        ],
+        "category": "incident_assertion"
+      },
+      "fallback_actual": null,
+      "error": null
+    },
+    {
+      "id": "ctx-fr-ambiguous",
+      "provider_classified": false,
+      "expected": {
+        "underlying_source": null,
+        "observation_type": "non_observation",
+        "polarity": "negative",
+        "qualifiers": [],
+        "category": "source_qualification"
+      },
+      "live_actual": null,
+      "fallback_actual": {
+        "underlying_source": null,
+        "observation_type": "unknown",
+        "polarity": "unknown",
+        "qualifiers": [],
+        "category": "unclassified"
+      },
+      "error": "Non-PDF extraction stage deadline"
+    },
+    {
+      "id": "ctx-hi-observation",
+      "provider_classified": true,
+      "expected": {
+        "underlying_source": "प्रवेश रजिस्टर",
+        "observation_type": "firsthand_account",
+        "polarity": "affirmative",
+        "qualifiers": [
+          "लगभग"
+        ],
+        "category": "incident_assertion"
+      },
+      "live_actual": {
+        "underlying_source": "प्रवेश रजिस्टर",
+        "observation_type": "reported_observation",
+        "polarity": "affirmative",
+        "qualifiers": [
+          "लगभग"
+        ],
+        "category": "incident_assertion"
+      },
+      "fallback_actual": null,
+      "error": null
+    }
+  ],
+  "comparisons": [],
+  "completed": {
+    "original_pdf": 1,
+    "contexts": 5,
+    "comparisons": 0
+  },
+  "unevaluated": {
+    "original_pdf": [
+      "page 1, chars 77-97",
+      "page 1, chars 502-550"
+    ],
+    "contexts": [
+      "ctx-es-explicit",
+      "ctx-es-observation",
+      "ctx-fr-ambiguous"
+    ],
+    "comparisons": []
+  },
+  "context_metrics": {
+    "checks": 25,
+    "exact_matches": 22,
+    "correct": 11,
+    "expected": 13,
+    "predictions": 14,
+    "precision": 0.7857142857142857,
+    "recall": 0.8461538461538461
+  },
+  "extraction_category_metrics": {
+    "administrative": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "context": {
+      "support": 1,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": 0.0
+    },
+    "document_metadata": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "incident_assertion": {
+      "support": 6,
+      "predicted": 3,
+      "true_positive": 3,
+      "precision": 1.0,
+      "recall": 0.5
+    },
+    "source_qualification": {
+      "support": 4,
+      "predicted": 3,
+      "true_positive": 2,
+      "precision": 0.6666666666666666,
+      "recall": 0.5
+    }
+  },
+  "comparison_metrics": {
+    "checks": 0,
+    "exact_matches": 0,
+    "correct": 0,
+    "expected": 0,
+    "predictions": 0,
+    "precision": null,
+    "recall": null
+  },
+  "comparison_class_metrics": {
+    "apparent_conflict": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "compatible": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "direct_contradiction": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "insufficient_information": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "open_verification_question": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "unrelated": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    }
+  },
+  "comparison_errors": [],
+  "observed_critical_failures": []
+}

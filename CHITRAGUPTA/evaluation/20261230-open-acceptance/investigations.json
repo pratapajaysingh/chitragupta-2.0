@@ -1,0 +1,232 @@
+[
+  {
+    "id": "archive-key-identity",
+    "objective": "identity",
+    "device_label": "VK-8",
+    "claims": [
+      {
+        "claim_id": "CL-9601",
+        "text": "Routine ventilation was logged at 07:10.",
+        "when": "2026-07-08T07:10",
+        "entities": [],
+        "source_file_id": "EV-9601",
+        "source_ref": "row 2"
+      },
+      {
+        "claim_id": "CL-9602",
+        "text": "The visitor used badge V18 at the east archive door at 08:15.",
+        "when": "2026-07-08T08:15",
+        "entities": [],
+        "source_file_id": "EV-9602",
+        "source_ref": "row 2"
+      },
+      {
+        "claim_id": "CL-9603",
+        "text": "At 08:20, the archive key VK-8 was missing from the key cabinet.",
+        "when": "2026-07-08T08:20",
+        "entities": [
+          "OBJECT-VK-8"
+        ],
+        "source_file_id": "EV-9603",
+        "source_ref": "row 2"
+      },
+      {
+        "claim_id": "CL-9604",
+        "text": "At 08:20, key VK-8 was unaccounted for in the cabinet.",
+        "when": "2026-07-08T08:20",
+        "entities": [
+          "OBJECT-VK-8"
+        ],
+        "source_file_id": "EV-9604",
+        "source_ref": "row 2"
+      },
+      {
+        "claim_id": "CL-9605",
+        "text": "I could not identify the person who returned the key pouch.",
+        "when": null,
+        "entities": [],
+        "source_file_id": "EV-9605",
+        "source_ref": "row 2"
+      },
+      {
+        "claim_id": "CL-9606",
+        "text": "External case reference: CASE-763.",
+        "when": null,
+        "entities": [],
+        "source_file_id": "EV-9606",
+        "source_ref": "row 2"
+      },
+      {
+        "claim_id": "CL-9607",
+        "text": "Workspace docket: CASE-764.",
+        "when": null,
+        "entities": [],
+        "source_file_id": "EV-9607",
+        "source_ref": "row 2"
+      }
+    ],
+    "expected_leads": [
+      [
+        "Credential use",
+        [
+          "CL-9602"
+        ],
+        "high",
+        "unknown"
+      ],
+      [
+        "Source limitation",
+        [
+          "CL-9605"
+        ],
+        "high",
+        "unknown"
+      ],
+      [
+        "Unknown transition",
+        [
+          "CL-9603",
+          "CL-9604"
+        ],
+        "high",
+        "unknown"
+      ]
+    ],
+    "expected_findings_order": [
+      "CL-9603",
+      "CL-9604",
+      "CL-9601"
+    ],
+    "expected_external": {
+      "CASE-763": [
+        "CL-9606"
+      ]
+    },
+    "expected_workspace": "CASE-764"
+  },
+  {
+    "id": "cold-store-record-recovery",
+    "objective": "evidence_recovery",
+    "device_label": "PT-32",
+    "claims": [
+      {
+        "claim_id": "CL-9611",
+        "text": "The daily temperature reading was logged at 05:55.",
+        "when": "2026-07-09T05:55",
+        "entities": [],
+        "source_file_id": "EV-9611",
+        "source_ref": "row 2"
+      },
+      {
+        "claim_id": "CL-9612",
+        "text": "At 06:10, pallet tag PT-32 was missing from the freezer rack.",
+        "when": "2026-07-09T06:10",
+        "entities": [
+          "OBJECT-PT-32"
+        ],
+        "source_file_id": "EV-9612",
+        "source_ref": "row 2"
+      },
+      {
+        "claim_id": "CL-9613",
+        "text": "Staff found tag PT-32 unaccounted for during the 06:10 stock check.",
+        "when": "2026-07-09T06:10",
+        "entities": [
+          "OBJECT-PT-32"
+        ],
+        "source_file_id": "EV-9613",
+        "source_ref": "row 2"
+      },
+      {
+        "claim_id": "CL-9614",
+        "text": "The rack camera footage for the morning stock check was overwritten.",
+        "when": null,
+        "entities": [],
+        "source_file_id": "EV-9614",
+        "source_ref": "row 2"
+      },
+      {
+        "claim_id": "CL-9615",
+        "text": "A separate pallet count was planned and completed at 07:10.",
+        "when": "2026-07-09T07:10",
+        "entities": [],
+        "source_file_id": "EV-9615",
+        "source_ref": "row 2"
+      },
+      {
+        "claim_id": "CL-9616",
+        "text": "External case reference: CASE-871. Source reference: ARCH-92.",
+        "when": null,
+        "entities": [],
+        "source_file_id": "EV-9616",
+        "source_ref": "row 2"
+      },
+      {
+        "claim_id": "CL-9617",
+        "text": "Source reference: ARCH-92.",
+        "when": null,
+        "entities": [],
+        "source_file_id": "EV-9617",
+        "source_ref": "row 2"
+      },
+      {
+        "claim_id": "CL-9618",
+        "text": "Workspace docket: CASE-872.",
+        "when": null,
+        "entities": [],
+        "source_file_id": "EV-9618",
+        "source_ref": "row 2"
+      },
+      {
+        "claim_id": "CL-9619",
+        "text": "The rack inspection was planned at 08:30.",
+        "when": "2026-07-09T08:30",
+        "entities": [],
+        "source_file_id": "EV-9619",
+        "source_ref": "row 2"
+      }
+    ],
+    "expected_leads": [
+      [
+        "Unknown transition",
+        [
+          "CL-9612",
+          "CL-9613"
+        ],
+        "high",
+        "unknown"
+      ],
+      [
+        "Record unavailable",
+        [
+          "CL-9614"
+        ],
+        "high",
+        "limited"
+      ],
+      [
+        "Event completion",
+        [
+          "CL-9619"
+        ],
+        "medium",
+        "unknown"
+      ]
+    ],
+    "expected_findings_order": [
+      "CL-9612",
+      "CL-9613",
+      "CL-9611"
+    ],
+    "expected_external": {
+      "ARCH-92": [
+        "CL-9616",
+        "CL-9617"
+      ],
+      "CASE-871": [
+        "CL-9616"
+      ]
+    },
+    "expected_workspace": "CASE-872"
+  }
+]

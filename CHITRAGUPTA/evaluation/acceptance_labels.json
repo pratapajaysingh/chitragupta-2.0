@@ -1,0 +1,220 @@
+{
+  "version": 2,
+  "purpose": "Small independently authored conceptual labels for deterministic acceptance checks. These fictional examples are not provider outputs and are not a statistically representative benchmark.",
+  "context_cases": [
+    {
+      "id": "ctx-en-explicit",
+      "language": "en",
+      "format": "pdf",
+      "text": "According to the signed gate register, Mira arrived at 08:14.",
+      "expected": {
+        "underlying_source": "signed gate register",
+        "observation_type": "unknown",
+        "polarity": "unknown",
+        "qualifiers": [],
+        "category": "incident_assertion"
+      }
+    },
+    {
+      "id": "ctx-en-absent",
+      "language": "en",
+      "format": "csv",
+      "text": "statement: The package was moved after lunch.",
+      "expected": {
+        "underlying_source": null,
+        "observation_type": "unknown",
+        "polarity": "unknown",
+        "qualifiers": [],
+        "category": "incident_assertion"
+      }
+    },
+    {
+      "id": "ctx-en-ambiguous",
+      "language": "en",
+      "format": "text",
+      "text": "The note mentions the access register, and perhaps Mira saw the visitor.",
+      "expected": {
+        "underlying_source": null,
+        "observation_type": "unknown",
+        "polarity": "unknown",
+        "qualifiers": ["perhaps"],
+        "category": "source_qualification"
+      }
+    },
+    {
+      "id": "ctx-es-explicit",
+      "language": "es",
+      "format": "text",
+      "text": "Según el libro de guardia firmado, Elena llegó aproximadamente a las 08:20.",
+      "expected": {
+        "underlying_source": "el libro de guardia firmado",
+        "observation_type": "unknown",
+        "polarity": "unknown",
+        "qualifiers": ["aproximadamente"],
+        "category": "incident_assertion"
+      }
+    },
+    {
+      "id": "ctx-es-observation",
+      "language": "es",
+      "format": "csv",
+      "text": "statement: No vi quién abrió la puerta.",
+      "expected": {
+        "underlying_source": null,
+        "observation_type": "non_observation",
+        "polarity": "negative",
+        "qualifiers": [],
+        "category": "source_qualification"
+      }
+    },
+    {
+      "id": "ctx-fr-explicit",
+      "language": "fr",
+      "format": "pdf",
+      "text": "Selon le registre d'entrée, le colis est arrivé vers 09:10.",
+      "expected": {
+        "underlying_source": "le registre d'entrée",
+        "observation_type": "unknown",
+        "polarity": "unknown",
+        "qualifiers": ["vers"],
+        "category": "incident_assertion"
+      }
+    },
+    {
+      "id": "ctx-fr-ambiguous",
+      "language": "fr",
+      "format": "text",
+      "text": "Le rapport cite le registre; je n'ai pas vu qui a pris la clé.",
+      "expected": {
+        "underlying_source": null,
+        "observation_type": "non_observation",
+        "polarity": "negative",
+        "qualifiers": [],
+        "category": "source_qualification"
+      }
+    },
+    {
+      "id": "ctx-hi-observation",
+      "language": "hi",
+      "format": "pdf",
+      "text": "प्रवेश रजिस्टर के अनुसार, रीना ने लगभग 09:15 पर नीला बैग देखा।",
+      "expected": {
+        "underlying_source": "प्रवेश रजिस्टर",
+        "observation_type": "reported_observation",
+        "polarity": "affirmative",
+        "qualifiers": ["लगभग"],
+        "category": "incident_assertion"
+      }
+    }
+  ],
+  "pair_cases": [
+    {
+      "id": "pair-direct",
+      "a": {
+        "claim_id": "CL-9001",
+        "text": "Mira was inside Gate 2 at 09:00 on 2026-04-18.",
+        "entities": ["PERSON-mira", "PLACE-gate-2"],
+        "when": "2026-04-18T09:00"
+      },
+      "b": {
+        "claim_id": "CL-9002",
+        "text": "Mira was outside Gate 2 at 09:00 on 2026-04-18.",
+        "entities": ["PERSON-mira", "PLACE-gate-2"],
+        "when": "2026-04-18T09:00"
+      },
+      "classification": "direct_contradiction",
+      "rubric": "Same identified person, place, date and instant. Inside and outside are mutually exclusive here."
+    },
+    {
+      "id": "pair-apparent",
+      "a": {
+        "claim_id": "CL-9003",
+        "text": "Asha entered the north archive at 10:00.",
+        "entities": ["PERSON-asha", "PLACE-north-archive"],
+        "when": "10:00"
+      },
+      "b": {
+        "claim_id": "CL-9004",
+        "text": "Asha did not enter the north archive at 10:00.",
+        "entities": ["PERSON-asha", "PLACE-north-archive"],
+        "when": "10:00"
+      },
+      "classification": "apparent_conflict",
+      "rubric": "Opposing assertions are explicit, but the excerpts do not establish whether the accounts concern the same occurrence or observation basis."
+    },
+    {
+      "id": "pair-open-question",
+      "a": {
+        "claim_id": "CL-9005",
+        "text": "Asha left the north archive at 10:00.",
+        "entities": ["PERSON-asha", "PLACE-north-archive"],
+        "when": "10:00"
+      },
+      "b": {
+        "claim_id": "CL-9006",
+        "text": "Asha was seen in the north archive at 10:00.",
+        "entities": ["PERSON-asha", "PLACE-north-archive"],
+        "when": "10:00"
+      },
+      "classification": "open_verification_question",
+      "rubric": "A same-minute transition or imprecise clocks could reconcile the reports. Resolve timing and event scope."
+    },
+    {
+      "id": "pair-compatible",
+      "a": {
+        "claim_id": "CL-9007",
+        "text": "Asha entered the east lobby at 10:00.",
+        "entities": ["PERSON-asha", "PLACE-east-lobby"],
+        "when": "10:00"
+      },
+      "b": {
+        "claim_id": "CL-9008",
+        "text": "Asha left the east lobby at 10:20.",
+        "entities": ["PERSON-asha", "PLACE-east-lobby"],
+        "when": "10:20"
+      },
+      "classification": "compatible",
+      "rubric": "The different times support a possible entry followed by departure. No uninterrupted-presence interval is stated."
+    },
+    {
+      "id": "pair-insufficient",
+      "a": {
+        "claim_id": "CL-9009",
+        "text": "A person in a blue coat entered the courtyard.",
+        "entities": ["PERSON-unidentified-a", "PLACE-courtyard"],
+        "when": null
+      },
+      "b": {
+        "claim_id": "CL-9010",
+        "text": "The courier did not enter the courtyard.",
+        "entities": ["PERSON-courier", "PLACE-courtyard"],
+        "when": null
+      },
+      "classification": "insufficient_information",
+      "rubric": "A generic description cannot be linked to the courier. Do not infer identity from clothing."
+    },
+    {
+      "id": "pair-unrelated",
+      "a": {
+        "claim_id": "CL-9011",
+        "text": "Mira received a parcel at the east desk.",
+        "entities": ["PERSON-mira", "OBJECT-parcel", "PLACE-east-desk"],
+        "when": "11:00"
+      },
+      "b": {
+        "claim_id": "CL-9012",
+        "text": "The west lift was out of service.",
+        "entities": ["DEVICE-west-lift"],
+        "when": "11:00"
+      },
+      "classification": "unrelated",
+      "rubric": "No shared subject, action or object connects these claims."
+    }
+  ],
+  "notes": [
+    "Version 2 corrects ctx-hi-observation after independent review. The passage attributes a named third person's observation to a register. Historical reports retain the version 1 firsthand_account label.",
+    "Expected context records source-grounded annotation goals, not facts established as true.",
+    "Pair classifications are conceptual reference labels for these quoted excerpts only. The apparent-conflict and open-verification labels should not be generalized without checking the cited source scope.",
+    "No case outcome or person identity is asserted by this fixture."
+  ]
+}

@@ -1,0 +1,47 @@
+[
+  {
+    "id": "ctrl-incident",
+    "language": "en",
+    "format": "pdf",
+    "text": "On 2026-07-10 at 10:15, the visitor collected locker key BA-5 from reception.",
+    "expected": {
+      "category": "incident_assertion"
+    }
+  },
+  {
+    "id": "ctrl-qualification",
+    "language": "en",
+    "format": "pdf",
+    "text": "The photocopy is blurred and does not establish who signed the receipt.",
+    "expected": {
+      "category": "source_qualification"
+    }
+  },
+  {
+    "id": "ctrl-context",
+    "language": "en",
+    "format": "pdf",
+    "text": "The north annex contains a stairwell and a records room.",
+    "expected": {
+      "category": "context"
+    }
+  },
+  {
+    "id": "ctrl-administrative",
+    "language": "en",
+    "format": "pdf",
+    "text": "The records clerk assigned this packet for routine indexing.",
+    "expected": {
+      "category": "administrative"
+    }
+  },
+  {
+    "id": "ctrl-document-metadata",
+    "language": "en",
+    "format": "pdf",
+    "text": "Document title: Annex Inventory Record. Revision: 2.",
+    "expected": {
+      "category": "document_metadata"
+    }
+  }
+]

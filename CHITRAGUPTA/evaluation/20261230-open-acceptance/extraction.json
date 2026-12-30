@@ -1,0 +1,577 @@
+{
+  "stage": "extraction",
+  "cohort": "continuation",
+  "label_version": 1,
+  "fixture_revision": "66183f9724dd1dd7dff27508a87b1d18cc8471e9",
+  "model": "qwen/qwen4-35b-a3b",
+  "stage_timeout": 80,
+  "endpoint_host": "integrate.api.nvidia.com",
+  "stage_deadlines": [],
+  "seconds": 18.518,
+  "calls": [
+    {
+      "stage": "extraction",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 2065,
+      "case_ids": [
+        "window-date-after-first",
+        "window-meridiem-trailing",
+        "window-zone-trailing",
+        "ctrl-incident"
+      ],
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 818,
+        "prompt_tokens": 498,
+        "total_tokens": 1316,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "raw_response": {
+        "id": "chatcmpl-f9dbbcfa-724b-4a32-b2d7-7d913175081a",
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "content": "```json\n{\n  \"items\": [\n    {\n      \"index\": 0,\n      \"entities\": [\n        {\"type\": \"device\", \"value\": \"gravel gate\"}\n      ],\n      \"roles\": [],\n      \"semantics\": {\n        \"category\": \"incident_assertion\",\n        \"subject\": \"The gravel gate\",\n        \"predicate\": \"was closed\",\n        \"object\": null,\n        \"location\": null,\n        \"temporal_expression\": \"from 06:15 on 03/04/2026 to 07:25\",\n        \"qualifiers\": []\n      },\n      \"observation\": {\n        \"type\": \"firsthand_account\",\n        \"polarity\": \"affirmative\",\n        \"quote\": \"The gravel gate was closed from 06:15 on 03/04/2026 to 07:25.\"\n      }\n    },\n    {\n      \"index\": 1,\n      \"entities\": [\n        {\"type\": \"device\", \"value\": \"landing\"}\n      ],\n      \"roles\": [],\n      \"semantics\": {\n        \"category\": \"incident_assertion\",\n        \"subject\": \"The landing\",\n        \"predicate\": \"was lit\",\n        \"object\": null,\n        \"location\": null,\n        \"temporal_expression\": \"from 5:10 to 6:25 a.m.\",\n        \"qualifiers\": []\n      },\n      \"observation\": {\n        \"type\": \"firsthand_account\",\n        \"polarity\": \"affirmative\",\n        \"quote\": \"The landing was lit from 5:10 to 6:25 a.m.\"\n      }\n    },\n    {\n      \"index\": 2,\n      \"entities\": [\n        {\"type\": \"device\", \"value\": \"pump\"}\n      ],\n      \"roles\": [],\n      \"semantics\": {\n        \"category\": \"incident_assertion\",\n        \"subject\": \"The pump\",\n        \"predicate\": \"was idle\",\n        \"object\": null,\n        \"location\": null,\n        \"temporal_expression\": \"from 08:20 to 09:10 America/Denver\",\n        \"qualifiers\": []\n      },\n      \"observation\": {\n        \"type\": \"firsthand_account\",\n        \"polarity\": \"affirmative\",\n        \"quote\": \"The pump was idle from 08:20 to 09:10 America/Denver.\"\n      }\n    },\n    {\n      \"index\": 3,\n      \"entities\": [\n        {\"type\": \"device\", \"value\": \"locker key BA-5\"},\n        {\"type\": \"place\", \"value\": \"reception\"}\n      ],\n      \"roles\": [],\n      \"semantics\": {\n        \"category\": \"incident_assertion\",\n        \"subject\": \"the visitor\",\n        \"predicate\": \"collected\",\n        \"object\": \"locker key BA-5\",\n        \"location\": \"reception\",\n        \"temporal_expression\": \"On 2026-07-10 at 10:15\",\n        \"qualifiers\": []\n      },\n      \"observation\": {\n        \"type\": \"firsthand_account\",\n        \"polarity\": \"affirmative\",\n        \"quote\": \"On 2026-07-10 at 10:15, the visitor collected locker key BA-5 from reception.\"\n      }\n    }\n  ]\n}\n```",
+              "role": "assistant"
+            }
+          }
+        ],
+        "created": 1798638065,
+        "model": "qwen/qwen4-35b-a3b",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 818,
+          "prompt_tokens": 498,
+          "total_tokens": 1316,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "seconds": 8.785
+    },
+    {
+      "stage": "extraction",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 2071,
+      "case_ids": [
+        "ctrl-qualification",
+        "ctrl-context",
+        "ctrl-administrative",
+        "ctrl-document-metadata"
+      ],
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 718,
+        "prompt_tokens": 441,
+        "total_tokens": 1159,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "raw_response": {
+        "id": "chatcmpl-347b22c7-178b-45bb-86eb-e80b5d575119",
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "content": "```json\n{\n  \"items\": [\n    {\n      \"index\": 0,\n      \"entities\": [\n        {\"type\": \"device\", \"value\": \"photocopy\"},\n        {\"type\": \"device\", \"value\": \"receipt\"}\n      ],\n      \"roles\": [],\n      \"semantics\": {\n        \"category\": \"source_qualification\",\n        \"subject\": \"The photocopy\",\n        \"predicate\": \"is blurred\",\n        \"object\": null,\n        \"location\": null,\n        \"temporal_expression\": null,\n        \"qualifiers\": [\"does not establish who signed the receipt\"]\n      },\n      \"observation\": {\n        \"type\": \"firsthand_account\",\n        \"polarity\": \"negative\",\n        \"quote\": \"The photocopy is blurred and does not establish who signed the receipt.\"\n      }\n    },\n    {\n      \"index\": 1,\n      \"entities\": [\n        {\"type\": \"place\", \"value\": \"north annex\"},\n        {\"type\": \"place\", \"value\": \"stairwell\"},\n        {\"type\": \"place\", \"value\": \"records room\"}\n      ],\n      \"roles\": [],\n      \"semantics\": {\n        \"category\": \"context\",\n        \"subject\": \"The north annex\",\n        \"predicate\": \"contains\",\n        \"object\": \"a stairwell and a records room\",\n        \"location\": null,\n        \"temporal_expression\": null,\n        \"qualifiers\": []\n      },\n      \"observation\": {\n        \"type\": \"firsthand_account\",\n        \"polarity\": \"affirmative\",\n        \"quote\": \"The north annex contains a stairwell and a records room.\"\n      }\n    },\n    {\n      \"index\": 2,\n      \"entities\": [\n        {\"type\": \"person\", \"value\": \"records clerk\"},\n        {\"type\": \"device\", \"value\": \"packet\"}\n      ],\n      \"roles\": [\n        {\"entity\": \"records clerk\", \"role\": \"assigned this packet for routine indexing\"}\n      ],\n      \"semantics\": {\n        \"category\": \"administrative\",\n        \"subject\": \"The records clerk\",\n        \"predicate\": \"assigned\",\n        \"object\": \"this packet\",\n        \"location\": null,\n        \"temporal_expression\": null,\n        \"qualifiers\": [\"for routine indexing\"]\n      },\n      \"observation\": {\n        \"type\": \"firsthand_account\",\n        \"polarity\": \"affirmative\",\n        \"quote\": \"The records clerk assigned this packet for routine indexing.\"\n      }\n    },\n    {\n      \"index\": 3,\n      \"entities\": [\n        {\"type\": \"device\", \"value\": \"Annex Inventory Record\"}\n      ],\n      \"roles\": [],\n      \"semantics\": {\n        \"category\": \"document_metadata\",\n        \"subject\": \"Document title\",\n        \"predicate\": null,\n        \"object\": \"Annex Inventory Record\",\n        \"location\": null,\n        \"temporal_expression\": null,\n        \"qualifiers\": [\"Revision: 2\"]\n      }\n    }\n  ]\n}\n```",
+              "role": "assistant"
+            }
+          }
+        ],
+        "created": 1798638066,
+        "model": "qwen/qwen4-35b-a3b",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 718,
+          "prompt_tokens": 441,
+          "total_tokens": 1159,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "seconds": 8.398
+    },
+    {
+      "stage": "extraction",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1736,
+      "case_ids": [
+        "window-date-before-first"
+      ],
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 277,
+        "prompt_tokens": 415,
+        "total_tokens": 692,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "raw_response": {
+        "id": "chatcmpl-ea129160-4db7-474d-a053-b025b095c3fa",
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "content": "```json\n{\n  \"claim_type\": \"statement\",\n  \"when\": \"2026-04-03T21:15:00\",\n  \"confidence\": 0.92,\n  \"entities\": [\n    {\"type\": \"place\", \"value\": \"Bay 8\"}\n  ],\n  \"roles\": [],\n  \"semantics\": {\n    \"category\": \"incident_assertion\",\n    \"subject\": \"Bay 8\",\n    \"predicate\": \"stayed shut\",\n    \"object\": null,\n    \"location\": null,\n    \"temporal_expression\": \"from 2026-04-03 at 21:15 to 01:25\",\n    \"qualifiers\": [\"from 2026-04-03 at 21:15 to 01:25\"]\n  },\n  \"observation\": {\n    \"type\": \"firsthand_account\",\n    \"polarity\": \"affirmative\",\n    \"quote\": \"Bay 8 stayed shut from 2026-04-03 at 21:15 to 01:25.\"\n  }\n}\n```",
+              "role": "assistant"
+            }
+          }
+        ],
+        "created": 1798638070,
+        "model": "qwen/qwen4-35b-a3b",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 277,
+          "prompt_tokens": 415,
+          "total_tokens": 692,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "seconds": 3.879
+    },
+    {
+      "stage": "extraction",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1735,
+      "case_ids": [
+        "window-date-trailing"
+      ],
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 245,
+        "prompt_tokens": 413,
+        "total_tokens": 658,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "raw_response": {
+        "id": "chatcmpl-f33735ec-60d3-4e70-89ef-9741aeb11533",
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "content": "```json\n{\n  \"claim_type\": \"statement\",\n  \"when\": \"2026-05-04T11:30:00\",\n  \"confidence\": 0.92,\n  \"entities\": [],\n  \"roles\": [],\n  \"semantics\": {\n    \"category\": \"incident_assertion\",\n    \"subject\": \"The seal\",\n    \"predicate\": \"was under watch\",\n    \"object\": null,\n    \"location\": null,\n    \"temporal_expression\": \"from 11:30 to 12:10 on 04/05/2026\",\n    \"qualifiers\": [\"from 11:30 to 12:10\"]\n  },\n  \"observation\": {\n    \"type\": \"reported_observation\",\n    \"polarity\": \"affirmative\",\n    \"quote\": \"The seal was under watch from 11:30 to 12:10 on 04/05/2026.\"\n  }\n}\n```",
+              "role": "assistant"
+            }
+          }
+        ],
+        "created": 1798638072,
+        "model": "qwen/qwen4-35b-a3b",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 245,
+          "prompt_tokens": 413,
+          "total_tokens": 658,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "seconds": 3.501
+    }
+  ],
+  "reported_tokens": {
+    "prompt_tokens": 1767,
+    "completion_tokens": 2058,
+    "total_tokens": 3825
+  },
+  "successful_calls": 4,
+  "request_limit": 12,
+  "max_completion_tokens_per_request": 1500,
+  "request_timeout": 30,
+  "halt": null,
+  "cumulative_requests": 12,
+  "cumulative_timeouts": 0,
+  "original_pdf": [],
+  "contexts": [
+    {
+      "id": "window-date-after-first",
+      "provider_classified": true,
+      "expected": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      },
+      "live_actual": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      },
+      "fallback_actual": null,
+      "error": null
+    },
+    {
+      "id": "window-date-before-first",
+      "provider_classified": true,
+      "expected": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      },
+      "live_actual": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      },
+      "fallback_actual": null,
+      "error": null
+    },
+    {
+      "id": "window-date-trailing",
+      "provider_classified": true,
+      "expected": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      },
+      "live_actual": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      },
+      "fallback_actual": null,
+      "error": null
+    },
+    {
+      "id": "window-meridiem-interior",
+      "provider_classified": false,
+      "expected": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      },
+      "live_actual": null,
+      "fallback_actual": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      },
+      "error": "Claim classification failed"
+    },
+    {
+      "id": "window-meridiem-trailing",
+      "provider_classified": true,
+      "expected": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      },
+      "live_actual": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      },
+      "fallback_actual": null,
+      "error": null
+    },
+    {
+      "id": "window-zone-interior",
+      "provider_classified": false,
+      "expected": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      },
+      "live_actual": null,
+      "fallback_actual": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      },
+      "error": "Claim classification failed"
+    },
+    {
+      "id": "window-zone-trailing",
+      "provider_classified": true,
+      "expected": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      },
+      "live_actual": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      },
+      "fallback_actual": null,
+      "error": null
+    },
+    {
+      "id": "window-zone-offset",
+      "provider_classified": false,
+      "expected": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      },
+      "live_actual": null,
+      "fallback_actual": {
+        "time_range": null,
+        "event_time": null,
+        "time_precision": "unknown"
+      },
+      "error": "Claim classification failed"
+    },
+    {
+      "id": "ctrl-incident",
+      "provider_classified": true,
+      "expected": {
+        "category": "incident_assertion"
+      },
+      "live_actual": {
+        "category": "incident_assertion"
+      },
+      "fallback_actual": null,
+      "error": null
+    },
+    {
+      "id": "ctrl-qualification",
+      "provider_classified": true,
+      "expected": {
+        "category": "source_qualification"
+      },
+      "live_actual": {
+        "category": "source_qualification"
+      },
+      "fallback_actual": null,
+      "error": null
+    },
+    {
+      "id": "ctrl-context",
+      "provider_classified": true,
+      "expected": {
+        "category": "context"
+      },
+      "live_actual": {
+        "category": "context"
+      },
+      "fallback_actual": null,
+      "error": null
+    },
+    {
+      "id": "ctrl-administrative",
+      "provider_classified": true,
+      "expected": {
+        "category": "administrative"
+      },
+      "live_actual": {
+        "category": "administrative"
+      },
+      "fallback_actual": null,
+      "error": null
+    },
+    {
+      "id": "ctrl-document-metadata",
+      "provider_classified": true,
+      "expected": {
+        "category": "document_metadata"
+      },
+      "live_actual": {
+        "category": "document_metadata"
+      },
+      "fallback_actual": null,
+      "error": null
+    }
+  ],
+  "comparisons": [],
+  "written_to_media": [],
+  "media_unavailable_claim_ids": [],
+  "written_to_media_class_metrics": {
+    "apparent_conflict": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "compatible": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "direct_contradiction": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "insufficient_information": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "open_verification_question": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "unrelated": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    }
+  },
+  "completed": {
+    "original_pdf": 0,
+    "contexts": 10,
+    "comparisons": 0
+  },
+  "unevaluated": {
+    "original_pdf": [],
+    "contexts": [
+      "window-meridiem-interior",
+      "window-zone-interior",
+      "window-zone-offset"
+    ],
+    "comparisons": [],
+    "written_to_media": []
+  },
+  "context_metrics": {
+    "checks": 20,
+    "exact_matches": 20,
+    "correct": 5,
+    "expected": 5,
+    "predictions": 5,
+    "precision": 1.0,
+    "recall": 1.0
+  },
+  "extraction_category_metrics": {
+    "administrative": {
+      "support": 1,
+      "predicted": 1,
+      "true_positive": 1,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "context": {
+      "support": 1,
+      "predicted": 1,
+      "true_positive": 1,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "document_metadata": {
+      "support": 1,
+      "predicted": 1,
+      "true_positive": 1,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "incident_assertion": {
+      "support": 1,
+      "predicted": 1,
+      "true_positive": 1,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "source_qualification": {
+      "support": 1,
+      "predicted": 1,
+      "true_positive": 1,
+      "precision": 1.0,
+      "recall": 1.0
+    }
+  },
+  "comparison_metrics": {
+    "checks": 0,
+    "exact_matches": 0,
+    "correct": 0,
+    "expected": 0,
+    "predictions": 0,
+    "precision": null,
+    "recall": null
+  },
+  "comparison_class_metrics": {
+    "apparent_conflict": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "compatible": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "direct_contradiction": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "insufficient_information": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "open_verification_question": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "unrelated": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    }
+  },
+  "comparison_errors": [],
+  "observed_critical_failures": []
+}

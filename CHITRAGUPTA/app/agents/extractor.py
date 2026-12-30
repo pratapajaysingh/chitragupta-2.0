@@ -38,20 +38,28 @@ class RawExtraction:
     text: str                # extracted text
     entities_raw: list[str] = field(default_factory=list)   # raw entity mentions
     timestamps: list[str] = field(default_factory=list)     # extracted timestamps
-    source_excerpt: str | None = None  # exact raw extracted page span, before normalization
+    source_excerpt: str | None = None  # exact extracted page span or decoded statement/cell value
 
 
 # ---------------------------------------------------------------------------
 # File-type handlers
 # ---------------------------------------------------------------------------
 
+def _statement_column(headers):
+    positions = [index for index, value in enumerate(headers)
+                 if isinstance(value, str) and value.strip().casefold() == "statement"]
+    return positions[0] if len(positions) == 1 else None
+
+
 def _extract_csv(content: bytes, file_id: str) -> list[RawExtraction]:
     """Parse CSV and emit one extraction per data row (max 500 rows)."""
     extractions: list[RawExtraction] = []
     try:
-        text = content.decode("utf-8", errors="replace")
+        text = content.decode("utf-8-sig", errors="replace")
         reader = csv.DictReader(io.StringIO(text))
         headers = reader.fieldnames or []
+        index = _statement_column(headers)
+        statement_key = headers[index] if index is not None else None
         for i, row in enumerate(reader, start=2):  # row 1 is header
             if i > 501:
                 break
@@ -62,6 +70,7 @@ def _extract_csv(content: bytes, file_id: str) -> list[RawExtraction]:
                 file_id=file_id,
                 source_ref=f"row {i}",
                 text=row_text,
+                source_excerpt=(row.get(statement_key) or None) if statement_key is not None else None,
             ))
     except Exception as exc:
         logger.warning("CSV extraction error for %s: %s", file_id, exc)
@@ -89,16 +98,30 @@ def _extract_xlsx(content: bytes, file_id: str) -> list[RawExtraction]:
         wb = openpyxl.load_workbook(io.BytesIO(content), read_only=True, data_only=True)
         for sheet_name in wb.sheetnames:
             ws = wb[sheet_name]
+            statement_index = None
             for i, row in enumerate(ws.iter_rows(values_only=True), start=1):
                 if i > 1001:
                     break
+                if i == 1:
+                    statement_index = _statement_column(row)
                 cells = [str(c) for c in row if c is not None and str(c).strip()]
                 if not cells:
                     continue
+                ref = f"sheet '{sheet_name}' row {i}"
+                excerpt = None
+                if statement_index is not None and i > 1 and statement_index < len(row):
+                    value = row[statement_index]
+                    if isinstance(value, str) and value.strip():
+                        excerpt = value
+                        column = openpyxl.utils.get_column_letter(statement_index + 1)
+                        ref += f", statement cell {column}{i}"
+                elif statement_index is None and len(cells) == 1 and row[0] == cells[0]:
+                    excerpt = row[0]
                 extractions.append(RawExtraction(
                     file_id=file_id,
-                    source_ref=f"sheet '{sheet_name}' row {i}",
+                    source_ref=ref,
                     text=" | ".join(cells),
+                    source_excerpt=excerpt,
                 ))
         wb.close()
     except Exception as exc:

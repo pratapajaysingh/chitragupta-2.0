@@ -43,10 +43,12 @@ def source_attribution(row):
     return " · ".join(details)
 
 
-_TRANSITION = re.compile(r"\b(?:missing|unaccounted for|disappeared|could not (?:be located|locate))\b", re.I)
+_TRANSITION = re.compile(
+    r"\b(?:missing|unaccounted for|disappeared|could (?:not|no longer) (?:be located|locate))\b", re.I,
+)
 _CREDENTIAL = re.compile(r"\b(?:badge|pass|card|token)\s+[\w-]*\d", re.I)
 _RECORD_UNAVAILABLE = re.compile(
-    r"\b(?:footage|recording|access (?:logs?|records?)) (?:was |were |is |are )?"
+    r"\b(?:footage|recording|access (?:logs?|records?))(?: for [^.!?;]+?)? (?:was |were |is |are )?"
     r"(?:overwritten|unavailable|deleted|destroyed|not retained)\b", re.I,
 )
 OBJECTIVE_LABELS = {
@@ -57,7 +59,7 @@ OBJECTIVE_LABELS = {
 _OBJECTIVE_LEADS = {
     "chronology": {"Competing accounts", "Event completion", "Unknown transition"},
     "identity": {"Credential use", "Source limitation"},
-    "evidence_recovery": {"Unknown transition", "Source limitation"},
+    "evidence_recovery": {"Unknown transition", "Source limitation", "Record unavailable"},
 }
 
 
@@ -73,7 +75,8 @@ def rank_leads(leads, objective=None):
 def findings(report):
     claims = report.get("all_claims", [])
     by_id = {c["claim_id"]: c for c in claims}
-    limits = [cited_text(c) for c in claims if LIMIT.search(c["text"])]
+    limits = [cited_text(c) for c in claims if LIMIT.search(c["text"]) or _RECORD_UNAVAILABLE.search(c["text"])
+              or claim_context(c)["observation_type"] == "non_observation"]
     tasks, observations = [], []
     for section, status in (("contradictions_survived", "Disputed"), ("contradictions_pending", "Pending")):
         for flag in report.get(section, []):
@@ -81,7 +84,7 @@ def findings(report):
             sources = " / ".join(f"[{citation(c)}]" for c in pair if c)
             observations.append(f"{status} [{flag['flag_id']}] {flag['description']} {sources}".strip())
             if conditions := (flag.get("assessment") or {}).get("conditions"):
-                observations.append(f"[{flag['flag_id']}] Conditions for a direct conflict: {conditions}")
+                observations.append(f"[{flag['flag_id']}] Conditions for a direct conflict: {conditions} {sources}".strip())
             if not all(pair):
                 continue
             times = sorted({str(c['when']) for c in pair if c.get('when')})
@@ -180,7 +183,12 @@ def investigation_leads(claims, flags):
         text = claim.get("text") or ""
         if claim_context(claim)["category"] in {"document_metadata", "administrative"}:
             continue
-        if LIMIT.search(text):
+        if _RECORD_UNAVAILABLE.search(text):
+            add("Record unavailable", [cid],
+                "What other source can cover the gap left by this unavailable record?",
+                "If available, seek a retained copy or a separate contemporaneous record.",
+                "Document the record limitation and establish what can still be checked.", "medium")
+        if LIMIT.search(text) or claim_context(claim)["observation_type"] == "non_observation":
             add("Source limitation", [cid],
                 "What would resolve the limitation described by this source?",
                 "If available, consult the original record or ask the source which details they could establish.",

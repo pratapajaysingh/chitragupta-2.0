@@ -1,0 +1,74 @@
+{
+  "scope": "Local pretrained speech and acoustics. Vision and written-to-media reasoning were not evaluated.",
+  "seconds": 6.226,
+  "external_requests": 0,
+  "provider_tokens": null,
+  "local_inferences": {
+    "whisper": 2,
+    "panns": 2
+  },
+  "cases": [
+    {
+      "clip": "noise.mkv",
+      "expected_phrase": "please open the door",
+      "expected_boom_onset_ms": 4500,
+      "audio_sha256": "db2fc420f4c4e6f484b37f21339047f349545d0e4a1d10b9fe152613e9b704ec",
+      "boom_onset_tolerance_ms": 500,
+      "phrase_matched": true,
+      "explosion_matched": false,
+      "predicted_explosions": 0,
+      "other_acoustic_candidates": 0,
+      "speech": [
+        {
+          "start_ms": 690,
+          "end_ms": 2690,
+          "event_type": "speech_transcript",
+          "transcript": "Please open the door.",
+          "language": "en",
+          "confidence": null,
+          "model_id": "faster-whisper/whisper"
+        }
+      ],
+      "acoustic": [],
+      "seconds": 1.994
+    },
+    {
+      "clip": "control.mkv",
+      "expected_phrase": "close the west gate",
+      "expected_boom_onset_ms": null,
+      "audio_sha256": "8d2700c43d10de9c8473ca2f4b749d8d087588aee868af1e771f4461170f8516",
+      "boom_onset_tolerance_ms": 500,
+      "phrase_matched": true,
+      "explosion_matched": false,
+      "predicted_explosions": 0,
+      "other_acoustic_candidates": 0,
+      "speech": [
+        {
+          "start_ms": 530,
+          "end_ms": 2530,
+          "event_type": "speech_transcript",
+          "transcript": "Close the west gate.",
+          "language": "en",
+          "confidence": null,
+          "model_id": "faster-whisper/whisper"
+        }
+      ],
+      "acoustic": [],
+      "seconds": 1.232
+    }
+  ],
+  "metrics": {
+    "explosion": {
+      "expected": 1,
+      "predicted": 0,
+      "matched": 0,
+      "recall": 0.0,
+      "precision": null
+    },
+    "speech_phrase": {
+      "expected": 2,
+      "matched": 2,
+      "recall": 1.0
+    }
+  }
+}

@@ -812,7 +812,9 @@ async def download_report(
         f"  Case Name : {display_name(case_name)}",
         f"  Created By: {report['created_by']}",
         f"  Generated : {report['generated_at']}",
-        *[f"  Source reference: {ref}" for ref in report.get("external_source_references", [])],
+        *[f"  Source reference: {ref}" + "".join(f" [{citation(row)}]" for row in
+            report.get("external_source_citations", {}).get(ref, []))
+          for ref in report.get("external_source_references", [])],
         sep,
         "",
     ]

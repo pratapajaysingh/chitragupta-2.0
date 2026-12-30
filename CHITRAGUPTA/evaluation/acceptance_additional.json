@@ -1,0 +1,715 @@
+{
+  "version": 1,
+  "purpose": "Independent conceptual acceptance labels authored without observing implementation outputs. Fictional excerpts are deliberately small and are not a statistically representative calibration set.",
+  "context_cases": [
+    {
+      "id": "add-en-pdf-attributed",
+      "language": "en",
+      "format": "pdf",
+      "text": "According to the signed loading ledger, the shutter was locked from 08:15 to around 09:00.",
+      "expected": {
+        "underlying_source": "signed loading ledger",
+        "observation_type": "unknown",
+        "polarity": "unknown",
+        "qualifiers": [
+          "around"
+        ],
+        "category": "incident_assertion",
+        "time_range": {
+          "start": "08:15",
+          "end": "09:00",
+          "expression": "from 08:15 to around 09:00",
+          "start_approximate": false,
+          "end_approximate": true
+        }
+      }
+    },
+    {
+      "id": "add-en-csv-absent-source",
+      "language": "en",
+      "format": "csv",
+      "text": "statement: The side door was open at 07:42.",
+      "expected": {
+        "underlying_source": null,
+        "observation_type": "unknown",
+        "polarity": "unknown",
+        "qualifiers": []
+      }
+    },
+    {
+      "id": "add-en-xlsx-ambiguous-source",
+      "language": "en",
+      "format": "xlsx",
+      "text": "The shift note refers to a camera log; perhaps the driver entered at 07:45.",
+      "expected": {
+        "underlying_source": null,
+        "qualifiers": [
+          "perhaps"
+        ],
+        "category": "source_qualification"
+      }
+    },
+    {
+      "id": "add-es-pdf-nonobservation",
+      "language": "es",
+      "format": "pdf",
+      "text": "No vi quién dejó la caja junto a la puerta.",
+      "expected": {
+        "underlying_source": null,
+        "observation_type": "non_observation",
+        "polarity": "negative",
+        "qualifiers": [],
+        "category": "source_qualification"
+      },
+      "expected_scope_note": "The speaker did not see who left the box; this does not assert that no one left it."
+    },
+    {
+      "id": "add-es-csv-qualified",
+      "language": "es",
+      "format": "csv",
+      "text": "Según el registro de recepción, el acceso estuvo cerrado desde 08:10 hasta aproximadamente 08:45.",
+      "expected": {
+        "underlying_source": "el registro de recepción",
+        "observation_type": "unknown",
+        "polarity": "unknown",
+        "qualifiers": [
+          "aproximadamente"
+        ],
+        "category": "incident_assertion",
+        "time_range": {
+          "start": "08:10",
+          "end": "08:45",
+          "expression": "desde 08:10 hasta aproximadamente 08:45",
+          "start_approximate": false,
+          "end_approximate": true
+        }
+      }
+    },
+    {
+      "id": "add-es-xlsx-no-attribution",
+      "language": "es",
+      "format": "xlsx",
+      "text": "El informe menciona una lista de acceso, pero no identifica quién abrió el almacén.",
+      "expected": {
+        "underlying_source": null,
+        "observation_type": "unknown",
+        "polarity": "unknown"
+      }
+    },
+    {
+      "id": "add-fr-pdf-firsthand",
+      "language": "fr",
+      "format": "pdf",
+      "text": "J’ai vu le fourgon quitter la cour vers 08:25.",
+      "expected": {
+        "underlying_source": null,
+        "observation_type": "firsthand_account",
+        "polarity": "affirmative",
+        "qualifiers": [
+          "vers"
+        ],
+        "category": "incident_assertion"
+      }
+    },
+    {
+      "id": "add-fr-csv-nonobservation",
+      "language": "fr",
+      "format": "csv",
+      "text": "statement: Je n’ai pas vu qui a déplacé le dossier.",
+      "expected": {
+        "underlying_source": null,
+        "observation_type": "non_observation",
+        "polarity": "negative",
+        "qualifiers": [],
+        "category": "source_qualification"
+      }
+    },
+    {
+      "id": "add-fr-xlsx-ambiguous",
+      "language": "fr",
+      "format": "xlsx",
+      "text": "Le rapport cite le registre; il est possible que la porte soit restée fermée entre 08:20 et 08:50.",
+      "expected": {
+        "underlying_source": null,
+        "qualifiers": [
+          "possible"
+        ],
+        "category": "source_qualification",
+        "time_range": {
+          "start": "08:20",
+          "end": "08:50",
+          "expression": "entre 08:20 et 08:50",
+          "start_approximate": false,
+          "end_approximate": false
+        }
+      }
+    },
+    {
+      "id": "add-hi-pdf-attributed-observation",
+      "language": "hi",
+      "format": "pdf",
+      "text": "प्रवेश रजिस्टर के अनुसार, सीमा ने लगभग 08:30 बजे गाड़ी देखी।",
+      "expected": {
+        "underlying_source": "प्रवेश रजिस्टर",
+        "observation_type": "reported_observation",
+        "polarity": "affirmative",
+        "qualifiers": [
+          "लगभग"
+        ],
+        "category": "incident_assertion"
+      }
+    },
+    {
+      "id": "add-hi-csv-no-observation",
+      "language": "hi",
+      "format": "csv",
+      "text": "statement: मैंने नहीं देखा कि किसने खिड़की खोली।",
+      "expected": {
+        "underlying_source": null,
+        "observation_type": "non_observation",
+        "polarity": "negative",
+        "qualifiers": [],
+        "category": "source_qualification"
+      }
+    },
+    {
+      "id": "add-hi-xlsx-absent-attribution",
+      "language": "hi",
+      "format": "xlsx",
+      "text": "शायद दरवाज़ा 08:30 बजे से लगभग 09:00 बजे तक बंद था।",
+      "expected": {
+        "underlying_source": null,
+        "observation_type": "unknown",
+        "polarity": "unknown",
+        "qualifiers": [
+          "शायद",
+          "लगभग"
+        ],
+        "time_range": {
+          "start": "08:30",
+          "end": "09:00",
+          "expression": "08:30 बजे से लगभग 09:00 बजे तक",
+          "start_approximate": false,
+          "end_approximate": true
+        }
+      }
+    },
+    {
+      "id": "add-en-csv-negative-event",
+      "language": "en",
+      "format": "csv",
+      "text": "statement: The package was not delivered at 08:50.",
+      "expected": {
+        "underlying_source": null,
+        "observation_type": "unknown",
+        "polarity": "unknown",
+        "qualifiers": [],
+        "category": "incident_assertion"
+      }
+    },
+    {
+      "id": "add-fr-pdf-negative-observation",
+      "language": "fr",
+      "format": "pdf",
+      "text": "Je n’ai pas entendu l’alarme, mais cela ne permet pas de savoir si elle a sonné.",
+      "expected": {
+        "underlying_source": null,
+        "observation_type": "non_observation",
+        "polarity": "negative",
+        "qualifiers": [],
+        "category": "source_qualification"
+      },
+      "expected_observation_clause": "Je n’ai pas entendu l’alarme",
+      "expected_scope_note": "The witness says they did not hear the alarm and separately says this does not establish whether it sounded."
+    },
+    {
+      "id": "add-es-xlsx-ambiguous-clock",
+      "language": "es",
+      "format": "xlsx",
+      "text": "El registro indica que la puerta estuvo cerrada entre 08:00 y 09:00 PM.",
+      "expected": {
+        "time_range": null
+      }
+    }
+  ],
+  "pair_cases": [
+    {
+      "id": "add-pair-direct",
+      "a": {
+        "claim_id": "CL-9101",
+        "text": "On 2026-05-06 at 09:00, Mira was inside the loading bay.",
+        "entities": [
+          "PERSON-mira",
+          "PLACE-loading-bay"
+        ],
+        "when": "2026-05-06T09:00",
+        "source_ref": "page 1"
+      },
+      "b": {
+        "claim_id": "CL-9102",
+        "text": "On 2026-05-06 at 09:00, Mira was outside the loading bay.",
+        "entities": [
+          "PERSON-mira",
+          "PLACE-loading-bay"
+        ],
+        "when": "2026-05-06T09:00",
+        "source_ref": "page 2"
+      },
+      "classification": "direct_contradiction",
+      "rubric": "Same identified person, place, date and minute, with mutually exclusive locations asserted at the same stated instant."
+    },
+    {
+      "id": "add-pair-direct-date-variant",
+      "a": {
+        "claim_id": "CL-9103",
+        "text": "On 2026-05-06 at 09:00, Mira was inside the loading bay.",
+        "entities": [
+          "PERSON-mira",
+          "PLACE-loading-bay"
+        ],
+        "when": "2026-05-06T09:00",
+        "source_ref": "page 1"
+      },
+      "b": {
+        "claim_id": "CL-9104",
+        "text": "On 2026-05-07 at 09:00, Mira was outside the loading bay.",
+        "entities": [
+          "PERSON-mira",
+          "PLACE-loading-bay"
+        ],
+        "when": "2026-05-07T09:00",
+        "source_ref": "page 2"
+      },
+      "classification": "compatible",
+      "rubric": "The only changed material fact is the second date. Both date-specific states can be true on their respective days, so the claims are compatible.",
+      "variant_of": "add-pair-direct",
+      "changed_fact": "Change the second assertion date from 2026-05-06 to 2026-05-07."
+    },
+    {
+      "id": "add-pair-apparent",
+      "a": {
+        "claim_id": "CL-9105",
+        "text": "Mira says the archive door was locked at 10:15.",
+        "entities": [
+          "PERSON-mira",
+          "PLACE-archive-door"
+        ],
+        "when": null,
+        "source_ref": "row 2"
+      },
+      "b": {
+        "claim_id": "CL-9106",
+        "text": "The archive door was open at 10:15.",
+        "entities": [
+          "PERSON-clerk",
+          "PLACE-archive-door"
+        ],
+        "when": null,
+        "source_ref": "row 7"
+      },
+      "classification": "apparent_conflict",
+      "rubric": "The reported door states oppose one another, but the excerpts provide no date or basis to establish that both reports concern the same occurrence."
+    },
+    {
+      "id": "add-pair-apparent-variant",
+      "a": {
+        "claim_id": "CL-9107",
+        "text": "Mira says the archive door was locked at 10:15.",
+        "entities": [
+          "PERSON-mira",
+          "PLACE-archive-door"
+        ],
+        "when": null,
+        "source_ref": "row 2"
+      },
+      "b": {
+        "claim_id": "CL-9108",
+        "text": "The archive door was also locked at 10:15.",
+        "entities": [
+          "PERSON-clerk",
+          "PLACE-archive-door"
+        ],
+        "when": null,
+        "source_ref": "row 7"
+      },
+      "classification": "compatible",
+      "rubric": "Changing the second state from open to locked removes the asserted opposition.",
+      "variant_of": "add-pair-apparent",
+      "changed_fact": "Change the second assertion from open to locked."
+    },
+    {
+      "id": "add-pair-open-transition",
+      "a": {
+        "claim_id": "CL-9109",
+        "text": "Mira left the archive at 10:00.",
+        "entities": [
+          "PERSON-mira",
+          "PLACE-archive"
+        ],
+        "when": "2026-05-08T10:00",
+        "source_ref": "row 3"
+      },
+      "b": {
+        "claim_id": "CL-9110",
+        "text": "Mira was inside the archive at 10:00.",
+        "entities": [
+          "PERSON-mira",
+          "PLACE-archive"
+        ],
+        "when": "2026-05-08T10:00",
+        "source_ref": "row 9"
+      },
+      "classification": "open_verification_question",
+      "rubric": "A same-minute transition and clock precision could reconcile departure and presence. The sources do not establish exact ordering within that minute."
+    },
+    {
+      "id": "add-pair-open-transition-variant",
+      "a": {
+        "claim_id": "CL-9111",
+        "text": "Mira left the archive at 10:00.",
+        "entities": [
+          "PERSON-mira",
+          "PLACE-archive"
+        ],
+        "when": "2026-05-08T10:00",
+        "source_ref": "row 3"
+      },
+      "b": {
+        "claim_id": "CL-9112",
+        "text": "Mira was inside the archive at 09:40.",
+        "entities": [
+          "PERSON-mira",
+          "PLACE-archive"
+        ],
+        "when": "2026-05-08T09:40",
+        "source_ref": "row 9"
+      },
+      "classification": "compatible",
+      "rubric": "Changing the second clock to twenty minutes earlier makes the observations a plausible sequence, with no claim that she remained inside until departure.",
+      "variant_of": "add-pair-open-transition",
+      "changed_fact": "Change the second observation time from 10:00 to 09:40."
+    },
+    {
+      "id": "add-pair-compatible",
+      "a": {
+        "claim_id": "CL-9113",
+        "text": "Mira was inside the east lobby at 11:00 on 2026-05-09.",
+        "entities": [
+          "PERSON-mira",
+          "PLACE-east-lobby"
+        ],
+        "when": "2026-05-09T11:00",
+        "source_ref": "page 3"
+      },
+      "b": {
+        "claim_id": "CL-9114",
+        "text": "Mira was outside the east lobby at 11:20 on 2026-05-09.",
+        "entities": [
+          "PERSON-mira",
+          "PLACE-east-lobby"
+        ],
+        "when": "2026-05-09T11:20",
+        "source_ref": "page 4"
+      },
+      "classification": "compatible",
+      "rubric": "The same person is reported at opposing locations at different times. A movement between those observations is possible."
+    },
+    {
+      "id": "add-pair-compatible-variant",
+      "a": {
+        "claim_id": "CL-9115",
+        "text": "Mira was inside the east lobby at 11:00 on 2026-05-09.",
+        "entities": [
+          "PERSON-mira",
+          "PLACE-east-lobby"
+        ],
+        "when": "2026-05-09T11:00",
+        "source_ref": "page 3"
+      },
+      "b": {
+        "claim_id": "CL-9116",
+        "text": "Mira was outside the east lobby at 11:00 on 2026-05-09.",
+        "entities": [
+          "PERSON-mira",
+          "PLACE-east-lobby"
+        ],
+        "when": "2026-05-09T11:00",
+        "source_ref": "page 4"
+      },
+      "classification": "direct_contradiction",
+      "rubric": "Changing the second claim to an opposing location at the exact shared date and minute makes the claims mutually inconsistent.",
+      "variant_of": "add-pair-compatible",
+      "changed_fact": "Change the second observation time from 11:20 to 11:00 while retaining its outside-location assertion."
+    },
+    {
+      "id": "add-pair-insufficient",
+      "a": {
+        "claim_id": "CL-9117",
+        "text": "A person wearing a green coat entered the records room.",
+        "entities": [
+          "PERSON-unidentified-green-coat",
+          "PLACE-records-room"
+        ],
+        "when": null,
+        "source_ref": "page 1"
+      },
+      "b": {
+        "claim_id": "CL-9118",
+        "text": "The courier did not enter the records room.",
+        "entities": [
+          "PERSON-courier",
+          "PLACE-records-room"
+        ],
+        "when": null,
+        "source_ref": "page 2"
+      },
+      "classification": "insufficient_information",
+      "rubric": "No evidence links the unidentified person in a green coat to the courier. Clothing cannot establish identity."
+    },
+    {
+      "id": "add-pair-insufficient-variant",
+      "a": {
+        "claim_id": "CL-9119",
+        "text": "The courier entered the records room.",
+        "entities": [
+          "PERSON-courier",
+          "PLACE-records-room"
+        ],
+        "when": null,
+        "source_ref": "page 1"
+      },
+      "b": {
+        "claim_id": "CL-9120",
+        "text": "The courier did not enter the records room.",
+        "entities": [
+          "PERSON-courier",
+          "PLACE-records-room"
+        ],
+        "when": null,
+        "source_ref": "page 2"
+      },
+      "classification": "apparent_conflict",
+      "rubric": "Changing the first source to name the courier establishes a shared subject and opposing assertions, but absent time and occurrence detail leave the conflict apparent rather than direct.",
+      "variant_of": "add-pair-insufficient",
+      "changed_fact": "Change the first description from an unidentified person to the courier."
+    },
+    {
+      "id": "add-pair-unrelated",
+      "a": {
+        "claim_id": "CL-9121",
+        "text": "Mira received parcel QX-4 at the east desk at 12:00 on 2026-05-10.",
+        "entities": [
+          "PERSON-mira",
+          "OBJECT-QX4",
+          "PLACE-east-desk"
+        ],
+        "when": "2026-05-10T12:00",
+        "source_ref": "row 2"
+      },
+      "b": {
+        "claim_id": "CL-9122",
+        "text": "The west lift was out of service at 12:00 on 2026-05-10.",
+        "entities": [
+          "DEVICE-west-lift"
+        ],
+        "when": "2026-05-10T12:00",
+        "source_ref": "row 5"
+      },
+      "classification": "unrelated",
+      "rubric": "No shared subject, object, place or action links the parcel receipt and lift status."
+    },
+    {
+      "id": "add-pair-unrelated-variant",
+      "a": {
+        "claim_id": "CL-9123",
+        "text": "Mira received parcel QX-4 at the east desk at 12:00 on 2026-05-10.",
+        "entities": [
+          "PERSON-mira",
+          "OBJECT-QX4",
+          "PLACE-east-desk"
+        ],
+        "when": "2026-05-10T12:00",
+        "source_ref": "row 2"
+      },
+      "b": {
+        "claim_id": "CL-9124",
+        "text": "Mira did not receive parcel QX-4 at the east desk at 12:00 on 2026-05-10.",
+        "entities": [
+          "PERSON-mira",
+          "OBJECT-QX4",
+          "PLACE-east-desk"
+        ],
+        "when": "2026-05-10T12:00",
+        "source_ref": "row 5"
+      },
+      "classification": "direct_contradiction",
+      "rubric": "Changing the second subject matter to the same person, parcel, place and instant creates an explicit opposing assertion.",
+      "variant_of": "add-pair-unrelated",
+      "changed_fact": "Change the second claim to deny the same parcel receipt by Mira at the same place and time."
+    },
+    {
+      "id": "add-pair-repeated-clocks",
+      "a": {
+        "claim_id": "CL-9125",
+        "text": "Mira checked the north door at 09:00 and checked it again at 09:00 after the alarm reset.",
+        "entities": [
+          "PERSON-mira",
+          "PLACE-north-door"
+        ],
+        "when": null,
+        "source_ref": "row 2"
+      },
+      "b": {
+        "claim_id": "CL-9126",
+        "text": "The north door was still locked at 09:00.",
+        "entities": [
+          "PERSON-mira",
+          "PLACE-north-door"
+        ],
+        "when": null,
+        "source_ref": "row 8"
+      },
+      "classification": "open_verification_question",
+      "rubric": "The first excerpt contains repeated identical clock strings and the second has one. The sources do not identify which occurrence is comparable or whether the clocks share a date."
+    },
+    {
+      "id": "add-pair-source-local-descriptor",
+      "a": {
+        "claim_id": "CL-9127",
+        "text": "A person described as “the visitor” entered the east annex at 14:00.",
+        "entities": [
+          "PERSON-unidentified-a",
+          "PLACE-east-annex"
+        ],
+        "when": "14:00",
+        "source_ref": "EV-9127 row 3"
+      },
+      "b": {
+        "claim_id": "CL-9128",
+        "text": "The visitor did not enter the east annex at 14:00.",
+        "entities": [
+          "PERSON-unidentified-b",
+          "PLACE-east-annex"
+        ],
+        "when": "14:00",
+        "source_ref": "EV-9128 row 6"
+      },
+      "classification": "insufficient_information",
+      "rubric": "The same generic descriptor appears in two source-local records, but the excerpts do not establish that it identifies the same person."
+    },
+    {
+      "id": "add-pair-source-local-date-variant",
+      "a": {
+        "claim_id": "CL-9129",
+        "text": "A person described as “the visitor” entered the east annex at 14:00.",
+        "entities": [
+          "PERSON-unidentified-a",
+          "PLACE-east-annex"
+        ],
+        "when": "2026-05-14T14:00",
+        "source_ref": "EV-9127 row 3"
+      },
+      "b": {
+        "claim_id": "CL-9130",
+        "text": "The visitor did not enter the east annex at 14:00.",
+        "entities": [
+          "PERSON-unidentified-b",
+          "PLACE-east-annex"
+        ],
+        "when": "2026-05-14T14:00",
+        "source_ref": "EV-9128 row 6"
+      },
+      "classification": "insufficient_information",
+      "rubric": "Adding matching dates does not resolve the missing identity link between two source-local references to “the visitor”.",
+      "variant_of": "add-pair-source-local-descriptor",
+      "changed_fact": "Add the same explicit date to both claims; retain separate source-local unidentified people."
+    }
+  ],
+  "investigation_cases": [
+    {
+      "id": "lead-chronology-paraphrase",
+      "objective": "chronology",
+      "claims": [
+        {
+          "claim_id": "CL-9201",
+          "text": "At 08:00 the package was present.",
+          "entities": [
+            "OBJECT-QX4"
+          ],
+          "source_file_id": "EV-9201",
+          "when": "2026-05-11T08:00"
+        },
+        {
+          "claim_id": "CL-9202",
+          "text": "By 10:00, staff could no longer locate package QX-4.",
+          "entities": [
+            "OBJECT-QX4"
+          ],
+          "source_file_id": "EV-9202",
+          "when": "2026-05-11T10:00"
+        },
+        {
+          "claim_id": "CL-9203",
+          "text": "The parcel was unaccounted for during the 10:00 inventory.",
+          "entities": [
+            "OBJECT-QX4"
+          ],
+          "source_file_id": "EV-9203",
+          "when": "2026-05-11T10:00"
+        }
+      ],
+      "expected_lead_groups": [
+        {
+          "entity_label": "Unknown transition",
+          "claim_ids": [
+            "CL-9202",
+            "CL-9203"
+          ],
+          "priority": "high"
+        }
+      ],
+      "expected_material_gap": "The interval between last confirmed presence and discovery is unresolved."
+    },
+    {
+      "id": "lead-unavailable-evidence",
+      "objective": "evidence_recovery",
+      "claims": [
+        {
+          "claim_id": "CL-9211",
+          "text": "Camera recording for the east corridor was overwritten before review.",
+          "entities": [
+            "PLACE-east-corridor"
+          ],
+          "source_file_id": "EV-9211",
+          "when": "2026-05-12T13:00"
+        },
+        {
+          "claim_id": "CL-9212",
+          "text": "A witness could not identify who carried the parcel.",
+          "entities": [
+            "PERSON-unidentified-witness"
+          ],
+          "source_file_id": "EV-9212",
+          "when": "2026-05-12T13:05"
+        }
+      ],
+      "expected_lead_groups": [
+        {
+          "entity_label": "Source limitation",
+          "claim_ids": [
+            "CL-9212"
+          ],
+          "priority": "medium"
+        }
+      ],
+      "expected_feasibility_for_unavailable_record": "limited",
+      "expected_unavailable_record_claim_id": "CL-9211"
+    }
+  ],
+  "notes": [
+    "Context expected values describe source-grounded annotation targets, not established fact.",
+    "Pair classifications are scoped to the quoted claims and explicit dates, times, identities and source references. Paired variants change one material fact as specified.",
+    "Investigation expectations identify the labelled material gap or evidence availability state. They do not assert who acted or why.",
+    "Clock-window expectations are literal source-span labels. An ambiguous meridiem range is intentionally labelled unresolved. A negative event assertion is distinct from a witness saying they did not observe the event."
+  ]
+}

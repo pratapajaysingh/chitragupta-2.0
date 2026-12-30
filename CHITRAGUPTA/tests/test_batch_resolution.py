@@ -207,6 +207,23 @@ def test_legacy_pair_payload_cannot_create_a_direct_flag():
     assert decision["flag"]["conflict_type"] == "needs_verification"
 
 
+def test_comparison_keeps_same_minute_transition_and_different_claim_times_open():
+    a = dict(claim_id="A", entities=["PERSON-asha"], text="Asha left the north archive at 10:00.")
+    b = dict(claim_id="B", entities=["PERSON-asha"], text="Asha was seen in the north archive at 10:00.")
+    reply = dict(classification="apparent_conflict", description="The accounts differ.", conditions="",
+                 resolution="", quote_a=a["text"], quote_b=b["text"])
+    decision = contradiction._assess_pair(a, b, reply)
+    assert decision["assessment"]["classification"] == "open_verification_question"
+    assert decision["flag"]["conflict_type"] == "needs_verification"
+
+    a.update(text="Asha was in the north archive.", when="2026-03-04T10:00")
+    b.update(text="Asha was outside the north archive.", when="2026-03-04T10:10")
+    reply.update(classification="direct_contradiction", quote_a=a["text"], quote_b=b["text"])
+    decision = contradiction._assess_pair(a, b, reply)
+    assert decision["assessment"]["classification"] == "open_verification_question"
+    assert "timestamps" in decision["assessment"]["conditions"]
+
+
 def test_comparison_limit_counts_unprocessed_pairs_and_legacy_responses(monkeypatch):
     pairs = [(dict(claim_id=f"A{i}", text="The bag was there."),
               dict(claim_id="B", text="The bag was seen.")) for i in range(104)]

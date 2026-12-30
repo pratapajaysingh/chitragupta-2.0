@@ -159,6 +159,20 @@ def test_report_distinguishes_time_window_boundaries_from_separate_events():
     assert source_time_range("The shutter was locked from 08:15 to 09:00 PM.") is None
 
 
+@pytest.mark.parametrize("statement", [
+    "La porte était fermée entre 08:15 et 09:00.",
+    "La puerta estaba cerrada desde 08:15 hasta 09:00.",
+    "दरवाजा 08:15 बजे से 09:00 बजे तक बंद था।",
+])
+def test_multilingual_clock_boundaries_in_structured_rows(statement):
+    from app.agents.timeline import expand_events, source_time
+
+    text = "recorded_at: 12:23 | statement: " + statement
+    parts = expand_events(dict(text=text, source_ref="row 2", when=source_time(text)))
+    assert [(p["when"], p["time_range_boundary"]) for p in parts] == [
+        ("08:15", "start"), ("09:00", "end")]
+
+
 def test_optional_semantic_fields_require_source_spans_and_never_establish_fact():
     text = "According to the desk log, Inspector Neri may have received package DZ-17 after lunch."
     fields = dict(subject="Inspector Neri", predicate="may have received", object="package DZ-17",
@@ -222,7 +236,8 @@ def test_observation_annotation_keeps_clause_and_authorship_limits():
     assert context["observation_type"] == "reported_observation"
     assert context["observation_cue"] == quote and context["polarity_scope"] == "observation"
     semantics["observation"]["quote"] = "लाल बैग"
-    assert extraction_context(text, "page 1", "EV-0001", None, text, semantics)["polarity"] == "unknown"
+    ambiguous = text.removesuffix("।") + "; समय स्पष्ट नहीं है।"
+    assert extraction_context(ambiguous, "page 1", "EV-0001", None, ambiguous, semantics)["polarity"] == "unknown"
 
 
 def test_review_identity_includes_assessment_conditions():

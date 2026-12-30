@@ -170,7 +170,7 @@ def test_disputed_observation_is_linked_once_and_identity_is_guarded(
     endpoint = f"/cases/{case}"
     name, area, item = "Lee" + token(), "Atrium" + token(), "parcel" + token()
     clock = f"{random.randrange(19):02}:{random.randrange(60):02}"
-    statements = [f"I saw {name} with a blue {item} in {area} at {clock}.",
+    statements = [f"I saw {name} with a blue {item} in {area} at {clock}. The index mentions {area} desk.",
                   f"I saw {name} in {area} at {clock}. They were not carrying a sack or {item}."]
     if reverse:
         statements.reverse()

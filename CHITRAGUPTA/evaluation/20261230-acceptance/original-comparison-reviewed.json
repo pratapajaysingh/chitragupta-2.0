@@ -1,0 +1,344 @@
+{
+  "stage": "comparison",
+  "cohort": "original",
+  "model": "qwen/qwen4-35b-a3b",
+  "stage_timeout": 75,
+  "endpoint_host": "integrate.api.nvidia.com",
+  "stage_deadlines": [],
+  "seconds": 39.326,
+  "calls": [
+    {
+      "stage": "comparison",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1413,
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 193,
+        "prompt_tokens": 340,
+        "total_tokens": 533,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "seconds": 11.05
+    },
+    {
+      "stage": "comparison",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1384,
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 146,
+        "prompt_tokens": 294,
+        "total_tokens": 440,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "seconds": 11.873
+    },
+    {
+      "stage": "comparison",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1379,
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 276,
+        "prompt_tokens": 294,
+        "total_tokens": 570,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "seconds": 14.507
+    },
+    {
+      "stage": "comparison",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1369,
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 137,
+        "prompt_tokens": 292,
+        "total_tokens": 429,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "seconds": 16.177
+    },
+    {
+      "stage": "comparison",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1374,
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 237,
+        "prompt_tokens": 272,
+        "total_tokens": 509,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "seconds": 13.745
+    },
+    {
+      "stage": "comparison",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1371,
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 119,
+        "prompt_tokens": 282,
+        "total_tokens": 401,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "seconds": 8.259
+    }
+  ],
+  "reported_tokens": {
+    "prompt_tokens": 1774,
+    "completion_tokens": 1108,
+    "total_tokens": 2882
+  },
+  "successful_calls": 6,
+  "request_limit": 12,
+  "max_completion_tokens_per_request": 1500,
+  "original_pdf": [],
+  "contexts": [],
+  "comparisons": [
+    {
+      "id": "pair-direct",
+      "expected": "direct_contradiction",
+      "actual": "direct_contradiction",
+      "assessment": {
+        "classification": "direct_contradiction",
+        "rationale": "Both statements assert that Mira was at the same location (Gate 2), at the same time (09:00 on 2026-04-18), but make mutually exclusive claims: one places her inside Gate 2, the other places her outside Gate 2. Being inside and outside the same gate at the same moment cannot both be true.",
+        "conditions": "",
+        "resolution": "",
+        "quote_a": "Mira was inside Gate 2 at 09:00 on 2026-04-18.",
+        "quote_b": "Mira was outside Gate 2 at 09:00 on 2026-04-18.",
+        "claim_a": "CL-9001",
+        "claim_b": "CL-9002",
+        "method": "written_model",
+        "basis": "model"
+      }
+    },
+    {
+      "id": "pair-apparent",
+      "expected": "apparent_conflict",
+      "actual": "apparent_conflict",
+      "assessment": {
+        "classification": "apparent_conflict",
+        "rationale": "Both statements concern the same subject (Asha), the same event (entering the north archive), the same time (10:00), and the same scope. One asserts the event occurred; the other asserts it did not. These assertions are mutually exclusive.",
+        "conditions": "Establish that the undated clocks refer to the same date and occurrence.",
+        "resolution": "",
+        "quote_a": "Asha entered the north archive at 10:00.",
+        "quote_b": "Asha did not enter the north archive at 10:00.",
+        "claim_a": "CL-9003",
+        "claim_b": "CL-9004",
+        "method": "written_model",
+        "basis": "model"
+      }
+    },
+    {
+      "id": "pair-open-question",
+      "expected": "open_verification_question",
+      "actual": "open_verification_question",
+      "assessment": {
+        "classification": "open_verification_question",
+        "rationale": "Statement A asserts Asha was departing the north archive at 10:00, while Statement B asserts Asha was being seen in the north archive at 10:00. These are not strictly mutually exclusive—someone can be seen inside a building at the same moment they are leaving it—but the two statements paint different pictures of Asha's status at that time (in transit out vs. present within), creating an apparent tension that warrants clarification.",
+        "conditions": "It is unclear whether 'left' is being used to mean 'was in the process of exiting' or 'had already departed.' If the latter, the two statements would be mutually exclusive. The scope of 'seen' (e.g., seen exiting vs. seen inside) is also unspecified. Check departure and presence in the same minute (10:00). A transition is possible.",
+        "resolution": "Clarify whether 'left' denotes a completed departure or an ongoing exit, and whether the sighting places Asha inside the archive or at the point of departure.",
+        "quote_a": "Asha left the north archive at 10:00.",
+        "quote_b": "Asha was seen in the north archive at 10:00.",
+        "claim_a": "CL-9005",
+        "claim_b": "CL-9006",
+        "method": "written_model",
+        "basis": "model"
+      }
+    },
+    {
+      "id": "pair-compatible",
+      "expected": "compatible",
+      "actual": "compatible",
+      "assessment": {
+        "classification": "compatible",
+        "rationale": "The two statements describe complementary events in a natural sequence: Asha entering the east lobby at 10:00 and leaving at 10:20. There is no conflict between an entry and a subsequent exit at a later time.",
+        "conditions": "",
+        "resolution": "",
+        "quote_a": "Asha entered the east lobby at 10:00.",
+        "quote_b": "Asha left the east lobby at 10:20.",
+        "claim_a": "CL-9007",
+        "claim_b": "CL-9008",
+        "method": "written_model",
+        "basis": "model"
+      }
+    },
+    {
+      "id": "pair-insufficient",
+      "expected": "insufficient_information",
+      "actual": "insufficient_information",
+      "assessment": {
+        "classification": "insufficient_information",
+        "rationale": "The first statement describes a person in a blue coat entering the courtyard; the second states that a courier did not enter the courtyard. These two statements can only be in direct contradiction if the person in the blue coat is the courier. No evidence in either statement establishes that the person in the blue coat and the courier are the same individual. They may be entirely different people, in which case both statements are true simultaneously.",
+        "conditions": "It is unknown whether the person in the blue coat is the courier. If they are the same person, the statements would be mutually exclusive. If they are different people, both can be true without conflict.",
+        "resolution": "Request evidence identifying whether the person in the blue coat is the courier (e.g., a statement or observation linking the blue-coated individual to the role of courier).",
+        "quote_a": "A person in a blue coat entered the courtyard.",
+        "quote_b": "The courier did not enter the courtyard.",
+        "claim_a": "CL-9009",
+        "claim_b": "CL-9010",
+        "method": "written_model",
+        "basis": "model"
+      }
+    },
+    {
+      "id": "pair-unrelated",
+      "expected": "unrelated",
+      "actual": "compatible",
+      "assessment": {
+        "classification": "compatible",
+        "rationale": "The first statement describes Mira receiving a parcel at the east desk, while the second describes the west lift being out of service. These two statements concern entirely different subjects (Mira/parcel vs. west lift) and different events (parcel delivery vs. lift malfunction). There is no logical conflict between them; both can be true simultaneously.",
+        "conditions": "",
+        "resolution": "",
+        "quote_a": "Mira received a parcel at the east desk.",
+        "quote_b": "The west lift was out of service.",
+        "claim_a": "CL-9011",
+        "claim_b": "CL-9012",
+        "method": "written_model",
+        "basis": "model"
+      }
+    }
+  ],
+  "completed": {
+    "original_pdf": 0,
+    "contexts": 0,
+    "comparisons": 6
+  },
+  "unevaluated": {
+    "original_pdf": [],
+    "contexts": [],
+    "comparisons": []
+  },
+  "context_metrics": {
+    "checks": 0,
+    "exact_matches": 0,
+    "correct": 0,
+    "expected": 0,
+    "predictions": 0,
+    "precision": null,
+    "recall": null
+  },
+  "extraction_category_metrics": {
+    "administrative": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "context": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "document_metadata": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "incident_assertion": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "source_qualification": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    }
+  },
+  "comparison_metrics": {
+    "checks": 6,
+    "exact_matches": 5,
+    "correct": 5,
+    "expected": 6,
+    "predictions": 6,
+    "precision": 0.8333333333333334,
+    "recall": 0.8333333333333334
+  },
+  "comparison_class_metrics": {
+    "apparent_conflict": {
+      "support": 1,
+      "predicted": 1,
+      "true_positive": 1,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "compatible": {
+      "support": 1,
+      "predicted": 2,
+      "true_positive": 1,
+      "precision": 0.5,
+      "recall": 1.0
+    },
+    "direct_contradiction": {
+      "support": 1,
+      "predicted": 1,
+      "true_positive": 1,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "insufficient_information": {
+      "support": 1,
+      "predicted": 1,
+      "true_positive": 1,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "open_verification_question": {
+      "support": 1,
+      "predicted": 1,
+      "true_positive": 1,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "unrelated": {
+      "support": 1,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": 0.0
+    }
+  },
+  "comparison_errors": [],
+  "observed_critical_failures": []
+}

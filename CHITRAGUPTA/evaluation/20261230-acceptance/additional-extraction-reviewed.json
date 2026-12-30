@@ -1,0 +1,611 @@
+{
+  "stage": "extraction",
+  "cohort": "additional",
+  "model": "qwen/qwen4-35b-a3b",
+  "stage_timeout": 75,
+  "endpoint_host": "integrate.api.nvidia.com",
+  "stage_deadlines": [
+    "Non-PDF extraction"
+  ],
+  "seconds": 75.006,
+  "calls": [
+    {
+      "stage": "extraction",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1903,
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 422,
+        "prompt_tokens": 409,
+        "total_tokens": 831,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "seconds": 32.08
+    },
+    {
+      "stage": "extraction",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1964,
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 398,
+        "prompt_tokens": 418,
+        "total_tokens": 816,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "seconds": 23.715
+    },
+    {
+      "stage": "extraction",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1821,
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 161,
+        "prompt_tokens": 383,
+        "total_tokens": 544,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "seconds": 12.699
+    },
+    {
+      "stage": "extraction",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1708,
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 189,
+        "prompt_tokens": 394,
+        "total_tokens": 583,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "seconds": 24.767
+    },
+    {
+      "stage": "extraction",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1759,
+      "status": "ok",
+      "usage": {
+        "completion_tokens": 257,
+        "prompt_tokens": 404,
+        "total_tokens": 661,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "seconds": 20.277
+    },
+    {
+      "stage": "extraction",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1775,
+      "status": "deadline_or_cancelled",
+      "seconds": 14.157
+    },
+    {
+      "stage": "extraction",
+      "model": "qwen/qwen4-35b-a3b",
+      "input_bytes": 1770,
+      "status": "deadline_or_cancelled",
+      "seconds": 11.741
+    }
+  ],
+  "reported_tokens": {
+    "prompt_tokens": 2008,
+    "completion_tokens": 1427,
+    "total_tokens": 3435
+  },
+  "successful_calls": 5,
+  "request_limit": 12,
+  "max_completion_tokens_per_request": 1500,
+  "original_pdf": [],
+  "contexts": [
+    {
+      "id": "add-en-pdf-attributed",
+      "provider_classified": true,
+      "expected": {
+        "underlying_source": "signed loading ledger",
+        "observation_type": "unknown",
+        "polarity": "unknown",
+        "qualifiers": [
+          "around"
+        ],
+        "category": "incident_assertion",
+        "time_range": {
+          "start": "08:15",
+          "end": "09:00",
+          "expression": "from 08:15 to around 09:00",
+          "start_approximate": false,
+          "end_approximate": true
+        }
+      },
+      "live_actual": {
+        "underlying_source": "signed loading ledger",
+        "observation_type": "unknown",
+        "polarity": "unknown",
+        "qualifiers": [
+          "around"
+        ],
+        "category": "source_qualification",
+        "time_range": {
+          "start": "08:15",
+          "end": "09:00",
+          "expression": "from 08:15 to around 09:00",
+          "start_approximate": false,
+          "end_approximate": true
+        }
+      },
+      "fallback_actual": null,
+      "error": null
+    },
+    {
+      "id": "add-en-csv-absent-source",
+      "provider_classified": true,
+      "expected": {
+        "underlying_source": null,
+        "observation_type": "unknown",
+        "polarity": "unknown",
+        "qualifiers": []
+      },
+      "live_actual": {
+        "underlying_source": null,
+        "observation_type": "unknown",
+        "polarity": "unknown",
+        "qualifiers": []
+      },
+      "fallback_actual": null,
+      "error": null
+    },
+    {
+      "id": "add-en-xlsx-ambiguous-source",
+      "provider_classified": true,
+      "expected": {
+        "underlying_source": null,
+        "qualifiers": [
+          "perhaps"
+        ],
+        "category": "source_qualification"
+      },
+      "live_actual": {
+        "underlying_source": null,
+        "qualifiers": [
+          "perhaps"
+        ],
+        "category": "source_qualification"
+      },
+      "fallback_actual": null,
+      "error": null
+    },
+    {
+      "id": "add-es-pdf-nonobservation",
+      "provider_classified": true,
+      "expected": {
+        "underlying_source": null,
+        "observation_type": "non_observation",
+        "polarity": "negative",
+        "qualifiers": [],
+        "category": "source_qualification"
+      },
+      "live_actual": {
+        "underlying_source": null,
+        "observation_type": "non_observation",
+        "polarity": "negative",
+        "qualifiers": [],
+        "category": "source_qualification"
+      },
+      "fallback_actual": null,
+      "error": null
+    },
+    {
+      "id": "add-es-csv-qualified",
+      "provider_classified": false,
+      "expected": {
+        "underlying_source": "el registro de recepción",
+        "observation_type": "unknown",
+        "polarity": "unknown",
+        "qualifiers": [
+          "aproximadamente"
+        ],
+        "category": "incident_assertion",
+        "time_range": {
+          "start": "08:10",
+          "end": "08:45",
+          "expression": "desde 08:10 hasta aproximadamente 08:45",
+          "start_approximate": false,
+          "end_approximate": true
+        }
+      },
+      "live_actual": null,
+      "fallback_actual": {
+        "underlying_source": "el registro de recepción",
+        "observation_type": "unknown",
+        "polarity": "unknown",
+        "qualifiers": [
+          "aproximadamente"
+        ],
+        "category": "unclassified",
+        "time_range": {
+          "start": "08:10",
+          "end": "08:45",
+          "expression": "desde 08:10 hasta aproximadamente 08:45",
+          "start_approximate": false,
+          "end_approximate": true
+        }
+      },
+      "error": "Non-PDF extraction stage deadline"
+    },
+    {
+      "id": "add-es-xlsx-no-attribution",
+      "provider_classified": false,
+      "expected": {
+        "underlying_source": null,
+        "observation_type": "unknown",
+        "polarity": "unknown"
+      },
+      "live_actual": null,
+      "fallback_actual": {
+        "underlying_source": null,
+        "observation_type": "unknown",
+        "polarity": "unknown"
+      },
+      "error": "Non-PDF extraction stage deadline"
+    },
+    {
+      "id": "add-fr-pdf-firsthand",
+      "provider_classified": true,
+      "expected": {
+        "underlying_source": null,
+        "observation_type": "firsthand_account",
+        "polarity": "affirmative",
+        "qualifiers": [
+          "vers"
+        ],
+        "category": "incident_assertion"
+      },
+      "live_actual": {
+        "underlying_source": null,
+        "observation_type": "firsthand_account",
+        "polarity": "affirmative",
+        "qualifiers": [
+          "vers"
+        ],
+        "category": "incident_assertion"
+      },
+      "fallback_actual": null,
+      "error": null
+    },
+    {
+      "id": "add-fr-csv-nonobservation",
+      "provider_classified": false,
+      "expected": {
+        "underlying_source": null,
+        "observation_type": "non_observation",
+        "polarity": "negative",
+        "qualifiers": [],
+        "category": "source_qualification"
+      },
+      "live_actual": null,
+      "fallback_actual": {
+        "underlying_source": null,
+        "observation_type": "non_observation",
+        "polarity": "negative",
+        "qualifiers": [],
+        "category": "source_qualification"
+      },
+      "error": "Non-PDF extraction stage deadline"
+    },
+    {
+      "id": "add-fr-xlsx-ambiguous",
+      "provider_classified": false,
+      "expected": {
+        "underlying_source": null,
+        "qualifiers": [
+          "possible"
+        ],
+        "category": "source_qualification",
+        "time_range": {
+          "start": "08:20",
+          "end": "08:50",
+          "expression": "entre 08:20 et 08:50",
+          "start_approximate": false,
+          "end_approximate": false
+        }
+      },
+      "live_actual": null,
+      "fallback_actual": {
+        "underlying_source": null,
+        "qualifiers": [
+          "possible"
+        ],
+        "category": "unclassified",
+        "time_range": {
+          "start": "08:20",
+          "end": "08:50",
+          "expression": "entre 08:20 et 08:50",
+          "start_approximate": false,
+          "end_approximate": false
+        }
+      },
+      "error": "Non-PDF extraction stage deadline"
+    },
+    {
+      "id": "add-hi-pdf-attributed-observation",
+      "provider_classified": true,
+      "expected": {
+        "underlying_source": "प्रवेश रजिस्टर",
+        "observation_type": "reported_observation",
+        "polarity": "affirmative",
+        "qualifiers": [
+          "लगभग"
+        ],
+        "category": "incident_assertion"
+      },
+      "live_actual": {
+        "underlying_source": "प्रवेश रजिस्टर",
+        "observation_type": "reported_observation",
+        "polarity": "affirmative",
+        "qualifiers": [
+          "लगभग"
+        ],
+        "category": "incident_assertion"
+      },
+      "fallback_actual": null,
+      "error": null
+    },
+    {
+      "id": "add-hi-csv-no-observation",
+      "provider_classified": false,
+      "expected": {
+        "underlying_source": null,
+        "observation_type": "non_observation",
+        "polarity": "negative",
+        "qualifiers": [],
+        "category": "source_qualification"
+      },
+      "live_actual": null,
+      "fallback_actual": {
+        "underlying_source": null,
+        "observation_type": "non_observation",
+        "polarity": "negative",
+        "qualifiers": [],
+        "category": "source_qualification"
+      },
+      "error": "Non-PDF extraction stage deadline"
+    },
+    {
+      "id": "add-hi-xlsx-absent-attribution",
+      "provider_classified": false,
+      "expected": {
+        "underlying_source": null,
+        "observation_type": "unknown",
+        "polarity": "unknown",
+        "qualifiers": [
+          "शायद",
+          "लगभग"
+        ],
+        "time_range": {
+          "start": "08:30",
+          "end": "09:00",
+          "expression": "08:30 बजे से लगभग 09:00 बजे तक",
+          "start_approximate": false,
+          "end_approximate": true
+        }
+      },
+      "live_actual": null,
+      "fallback_actual": {
+        "underlying_source": null,
+        "observation_type": "unknown",
+        "polarity": "unknown",
+        "qualifiers": [
+          "शायद",
+          "लगभग"
+        ],
+        "time_range": {
+          "start": "08:30",
+          "end": "09:00",
+          "expression": "08:30 बजे से लगभग 09:00 बजे तक",
+          "start_approximate": false,
+          "end_approximate": true
+        }
+      },
+      "error": "Non-PDF extraction stage deadline"
+    },
+    {
+      "id": "add-en-csv-negative-event",
+      "provider_classified": false,
+      "expected": {
+        "underlying_source": null,
+        "observation_type": "unknown",
+        "polarity": "unknown",
+        "qualifiers": [],
+        "category": "incident_assertion"
+      },
+      "live_actual": null,
+      "fallback_actual": {
+        "underlying_source": null,
+        "observation_type": "unknown",
+        "polarity": "unknown",
+        "qualifiers": [],
+        "category": "unclassified"
+      },
+      "error": "Non-PDF extraction stage deadline"
+    },
+    {
+      "id": "add-fr-pdf-negative-observation",
+      "provider_classified": true,
+      "expected": {
+        "underlying_source": null,
+        "observation_type": "non_observation",
+        "polarity": "negative",
+        "qualifiers": [],
+        "category": "source_qualification"
+      },
+      "live_actual": {
+        "underlying_source": null,
+        "observation_type": "non_observation",
+        "polarity": "negative",
+        "qualifiers": [],
+        "category": "source_qualification"
+      },
+      "fallback_actual": null,
+      "error": null
+    },
+    {
+      "id": "add-es-xlsx-ambiguous-clock",
+      "provider_classified": false,
+      "expected": {
+        "time_range": null
+      },
+      "live_actual": null,
+      "fallback_actual": {
+        "time_range": null
+      },
+      "error": "Non-PDF extraction stage deadline"
+    }
+  ],
+  "comparisons": [],
+  "completed": {
+    "original_pdf": 0,
+    "contexts": 7,
+    "comparisons": 0
+  },
+  "unevaluated": {
+    "original_pdf": [],
+    "contexts": [
+      "add-es-csv-qualified",
+      "add-es-xlsx-no-attribution",
+      "add-fr-csv-nonobservation",
+      "add-fr-xlsx-ambiguous",
+      "add-hi-csv-no-observation",
+      "add-hi-xlsx-absent-attribution",
+      "add-en-csv-negative-event",
+      "add-es-xlsx-ambiguous-clock"
+    ],
+    "comparisons": []
+  },
+  "context_metrics": {
+    "checks": 33,
+    "exact_matches": 32,
+    "correct": 20,
+    "expected": 21,
+    "predictions": 21,
+    "precision": 0.9523809523809523,
+    "recall": 0.9523809523809523
+  },
+  "extraction_category_metrics": {
+    "administrative": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "context": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "document_metadata": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "incident_assertion": {
+      "support": 5,
+      "predicted": 2,
+      "true_positive": 2,
+      "precision": 1.0,
+      "recall": 0.4
+    },
+    "source_qualification": {
+      "support": 6,
+      "predicted": 4,
+      "true_positive": 3,
+      "precision": 0.75,
+      "recall": 0.5
+    }
+  },
+  "comparison_metrics": {
+    "checks": 0,
+    "exact_matches": 0,
+    "correct": 0,
+    "expected": 0,
+    "predictions": 0,
+    "precision": null,
+    "recall": null
+  },
+  "comparison_class_metrics": {
+    "apparent_conflict": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "compatible": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "direct_contradiction": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "insufficient_information": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "open_verification_question": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    },
+    "unrelated": {
+      "support": 0,
+      "predicted": 0,
+      "true_positive": 0,
+      "precision": null,
+      "recall": null
+    }
+  },
+  "comparison_errors": [],
+  "observed_critical_failures": []
+}
