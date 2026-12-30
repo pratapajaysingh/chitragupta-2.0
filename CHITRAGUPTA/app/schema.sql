@@ -162,3 +162,10 @@ CREATE TABLE IF NOT EXISTS analysis_checkpoints (
   output_json TEXT NOT NULL,
   PRIMARY KEY(case_id, input_hash)
 );
+
+CREATE TABLE IF NOT EXISTS flag_review_state (
+  case_id TEXT NOT NULL REFERENCES cases(case_id) ON DELETE CASCADE,
+  flag_id TEXT NOT NULL,
+  review_json TEXT NOT NULL,
+  PRIMARY KEY (case_id, flag_id)
+);

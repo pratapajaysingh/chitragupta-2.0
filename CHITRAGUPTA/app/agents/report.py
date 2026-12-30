@@ -7,18 +7,16 @@ comprehensive report as a dict (JSON-serializable) and optionally a PDF.
 
 from __future__ import annotations
 
-from .checkpoints import note_files
+from .snapshot import active_state, notes
+from .report_integrity import digest as _digest, verify
 
-import hashlib
-import json
 import logging
 import re
 from datetime import datetime, timezone
 from pathlib import Path
 
-from ..vault.writer import VaultWriter
-from ..vault.notes import parse_note
 from ..db import get_connection
+from ..flag_reviews import identity as flag_identity
 from ..case_metadata import display_name
 from .network import run_network_analysis
 from .timeline import approximate, expand_events
@@ -29,91 +27,19 @@ logger = logging.getLogger(__name__)
 
 def _load_all_vault_data(case_id: str, case_state: dict | None = None) -> dict:
     """Load all notes for a case and categorize them."""
-    writer = VaultWriter.get_writer()
-    case_path = writer.root / case_id
-
+    state = active_state(case_id) if case_state is None else case_state
+    claims = notes(case_id, "claim", state)
     result = {
-        "evidence": [],
-        "claims": [],
+        "evidence": notes(case_id, "evidence", state),
+        "claims": sorted(claims, key=lambda c: c.get("when") or ""),
         "flags_survived": [],
         "flags_explained": [],
         "flags_pending": [],
-        "entities": {},
+        "entities": {e["key"]: e for e in notes(case_id, "entity", state)},
     }
-
-    # Evidence
-    run_evidence_ids = (set(case_state["evidence_file_ids"])
-                        if case_state is not None and "evidence_file_ids" in case_state else None)
-    evidence_dir = case_path / "evidence"
-    if evidence_dir.exists():
-        for md_file in sorted(evidence_dir.glob("*.md")):
-            if md_file.name.startswith("."):
-                continue
-            try:
-                text = md_file.read_text(encoding="utf-8")
-                fm, _ = parse_note(text)
-                if (fm.get("type") == "evidence" and
-                        (run_evidence_ids is None or fm.get("id") in run_evidence_ids)):
-                    result["evidence"].append(fm)
-            except Exception:
-                pass
-
-    # Claims
-    claims_dir = case_path / "claims"
-    if claims_dir.exists():
-        for md_file in note_files(claims_dir, case_id, "claim"):
-            if md_file.name.startswith("."):
-                continue
-            try:
-                text = md_file.read_text(encoding="utf-8")
-                fm, _ = parse_note(text)
-                if fm.get("type") == "claim" and fm.get("status") != "stale":
-                    result["claims"].append(fm)
-            except Exception:
-                pass
-
-    # Sort claims by timestamp
-    result["claims"].sort(key=lambda c: c.get("when") or "", reverse=False)
-
-    # Flags — categorize by verdict
-    flags_dir = case_path / "flags"
-    if flags_dir.exists():
-        for md_file in note_files(flags_dir, case_id, "flag"):
-            if md_file.name.startswith("."):
-                continue
-            try:
-                text = md_file.read_text(encoding="utf-8")
-                fm, _ = parse_note(text)
-                if fm.get("type") == "flag":
-                    if fm.get("status") == "stale":
-                        continue
-                    verdict = effective_verdict(fm)
-                    if verdict == "survived":
-                        result["flags_survived"].append(fm)
-                    elif verdict == "explained_away":
-                        result["flags_explained"].append(fm)
-                    else:
-                        result["flags_pending"].append(fm)
-            except Exception:
-                pass
-
-    # Entities
-    entities_dir = case_path / "entities"
-    if entities_dir.exists():
-        for subdir in entities_dir.iterdir():
-            if not subdir.is_dir():
-                continue
-            for md_file in sorted(subdir.glob("*.md")):
-                if md_file.name.startswith("."):
-                    continue
-                try:
-                    text = md_file.read_text(encoding="utf-8")
-                    fm, _ = parse_note(text)
-                    if fm.get("type") == "entity":
-                        result["entities"][fm.get("key", md_file.stem)] = fm
-                except Exception:
-                    pass
-
+    groups = {"survived": "flags_survived", "explained_away": "flags_explained"}
+    for flag in notes(case_id, "flag", state):
+        result[groups.get(effective_verdict(flag), "flags_pending")].append(flag)
     return result
 
 
@@ -307,8 +233,9 @@ async def run_report_generation(case_id: str, case_state: dict | None = None) ->
     generated_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     case_meta = _get_case_meta(case_id)
-    vault_data = _load_all_vault_data(case_id, case_state)
-    network_data = await run_network_analysis(case_id)
+    state = active_state(case_id) if case_state is None else case_state
+    vault_data = _load_all_vault_data(case_id, state)
+    network_data = await run_network_analysis(case_id, state)
 
     report = _render_report_dict(case_id, case_meta, vault_data, network_data, generated_at)
 
@@ -341,21 +268,14 @@ async def run_report_generation(case_id: str, case_state: dict | None = None) ->
     return report
 
 
-def _digest(report):
-    body = json.dumps(report, sort_keys=True, ensure_ascii=False)
-    return hashlib.sha256(body.encode("utf-8")).hexdigest()
-
-
 async def current_report(case_id, saved):
     """Project current identity decisions only onto the same published evidence."""
-    if not saved:
+    if saved is None:
         return await run_report_generation(case_id)
-    if saved.get("case_id") != case_id or not saved.get("all_claims"):
+    verify(saved, case_id)
+    digest = saved["report_hash_sha256"]
+    if not saved.get("all_claims"):
         return saved
-    original = dict(saved)
-    digest = original.pop("report_hash_sha256", None)
-    if not digest or _digest(original) != digest:
-        raise ValueError("Stored report hash mismatch")
     state = saved.get("global_case_state")
     fresh = await run_report_generation(case_id, state)
 
@@ -363,7 +283,7 @@ async def current_report(case_id, saved):
         return ({(c["claim_id"], c["source_file_id"], c.get("source_ref"), c["text"], c.get("when"))
                  for c in report["all_claims"]},
                 {(e["file_id"], e.get("sha256")) for e in report["evidence_inventory"]},
-                {f["flag_id"] for group in ("survived", "pending", "dismissed")
+                {tuple(flag_identity(f)) for group in ("survived", "pending", "dismissed")
                  for f in report.get("contradictions_" + group, [])})
 
     if sources(fresh) != sources(saved):

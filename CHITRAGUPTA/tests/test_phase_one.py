@@ -106,8 +106,8 @@ def test_unpublished_retry_does_not_leak_old_notes(monkeypatch, tmp_path):
     from app.agents import snapshot
     db = tmp_path / "runs.db"
     with sqlite3.connect(db) as conn:
-        conn.execute("CREATE TABLE analysis_runs(case_id,run_id,status,result_json,started_at)")
-        conn.executemany("INSERT INTO analysis_runs VALUES (?,?,?,?,?)", [
+        conn.execute("CREATE TABLE analysis_runs(case_id,run_id,status,result_json,started_at,error_detail)")
+        conn.executemany("INSERT INTO analysis_runs VALUES (?,?,?,?,?,NULL)", [
             ("test", "old", "failed", None, 1),
             ("test", "new", "building_claims", None, 2)])
     conn.close()

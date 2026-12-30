@@ -114,16 +114,11 @@ async def _slot(key):
                     (now-queued)*1000, (time.monotonic()-now)*1000)
 
 
-def _get_client() -> AsyncOpenAI:
+def _get_client(settings) -> AsyncOpenAI:
     """Create an AsyncOpenAI client from current settings."""
-    settings = get_settings()
     if not settings.llm_base_url:
         raise LLMNotConfiguredError(
             "LLM_BASE_URL is not set. Configure it in .env to use AI agents."
-        )
-    if not settings.llm_model:
-        raise LLMNotConfiguredError(
-            "LLM_MODEL is not set. Configure it in .env to use AI agents."
         )
     return AsyncOpenAI(
         base_url=settings.llm_base_url,
@@ -202,7 +197,13 @@ async def chat(
         LLMError: On any API error.
     """
     settings = get_settings()
-    primary = model or settings.llm_model
+    primary = (model or settings.llm_model).strip()
+    if not primary:
+        raise LLMNotConfiguredError("No model configured for this request.")
+    if model and model == os.getenv("VISION_MODEL") and os.getenv("VISION_BASE_URL"):
+        from dataclasses import replace
+        settings = replace(settings, llm_base_url=os.environ["VISION_BASE_URL"],
+                           llm_api_key=os.getenv("VISION_API_KEY", "none"))
     fallback = os.getenv("LLM_FALLBACK_MODEL", "").strip()
     try:
         return await _request(settings, primary, messages, temperature)
@@ -218,7 +219,7 @@ async def _request(settings, effective_model, messages, temperature):
     with _gate:
         if _breakers.get((settings.llm_base_url, effective_model), (0, 0))[1] > time.monotonic():
             raise CircuitOpen("Model temporarily unavailable after timeouts")
-    client = _get_client()
+    client = _get_client(settings)
     try:
         transport = client.with_options(max_retries=0)
         extra_body = None

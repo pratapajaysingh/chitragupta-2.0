@@ -172,6 +172,17 @@ class VaultWriter:
         return self.save(path, dict(asdict(flag),type="flag",case_id=case,entities=keys,tags=["conflict"]))
 
     @locked
+    def sync_flag_review(self, case, flag_id, current_fields):
+        from .notes import read_review_note
+        path = self._path(case, "flags", naming.validate_flag_id(flag_id) + ".md")
+        fm = read_review_note(path)
+        if (fm.get("case_id", case) != case or fm.get("type") != "flag"
+                or fm.get("flag_id") != flag_id or fm.get("status") == "stale"):
+            return
+        fm.update(current_fields(fm))
+        self.save(path, fm)
+
+    @locked
     def set_flag_review(self, case, flag_id, skeptic_verdict=None, reviewer_decision=None, skeptic_reasoning=None):
         path = self._path(case,"flags",naming.validate_flag_id(flag_id)+".md")
         fm = self.read(path)

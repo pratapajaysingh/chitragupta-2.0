@@ -111,6 +111,21 @@
         console.log("[Chitragupta Bridge] Hooking Dashboard Workspace...");
 
         let activeCaseId = sessionStorage.getItem('chitragupta_case_id');
+        let reviewRunId = null;
+
+        function reviewRoute(route) {
+            const path = `/cases/${activeCaseId}/${route}`;
+            return reviewRunId ? `${path}?run_id=${encodeURIComponent(reviewRunId)}` : path;
+        }
+
+        async function pinReviewPublication() {
+            try {
+                const response = await apiFetch(`/cases/${activeCaseId}/analysis/publication`);
+                if (response.ok) reviewRunId = (await response.json()).run_id;
+            } catch (err) {
+                console.warn("[Chitragupta Bridge] Published run unavailable:", err);
+            }
+        }
         window._currentGraphNodes = [];
         window._currentGraphEdges = [];
         window._currentFlags = [];
@@ -193,6 +208,7 @@
                     cases.push(await seed.json());
                 }
                 const selected = cases.find(c => c.case_id === activeCaseId) || cases[0];
+                if (activeCaseId !== selected.case_id) window.clearIdentityReview?.();
                 activeCaseId = selected.case_id;
                 sessionStorage.setItem('chitragupta_case_id', activeCaseId);
                 window._activeCaseId = activeCaseId;
@@ -218,7 +234,8 @@
             hookFileUpload();
             injectAnalyzeButton();
 
-            // 2. Load all dashboard sections in parallel
+            await pinReviewPublication();
+            // Load all published views against the same snapshot.
             await Promise.allSettled([
                 loadAgents(),
                 loadLLMStatus(),
@@ -253,8 +270,8 @@
             "Contradiction Investigator": "Scanning for contradictions…",
             "Contradiction Detector":     "Scanning for contradictions…",
             "Skeptic":                    "Reviewing flags with Skeptic Agent…",
-            "Report":                     "Generating court-ready report…",
-            "Report Agent":               "Generating court-ready report…",
+            "Report":                     "Generating investigation report…",
+            "Report Agent":               "Generating investigation report…",
             "Custody":                    "Verifying cryptographic integrity…",
             "Network Analyst":            "Constructing evidence relation graph…",
             "Vault Sync":                 "Syncing case files to Obsidian vault…",
@@ -615,8 +632,8 @@
                     showRun(stage, data.error_detail || data.progress_detail || STAGE_LABELS[stage] || stage);
                     if (!tracking) {
                         clearInterval(interval);
-                        const refresh = [loadEvidence(), loadTimeline('utc'), loadFlags(), loadAudit(), loadReport()];
-                        if (stage === 'completed') refresh.push(loadGraph());
+                        await pinReviewPublication();
+                        const refresh = [loadEvidence(), loadTimeline('utc'), loadFlags(), loadAudit(), loadReport(), loadGraph()];
                         void Promise.allSettled(refresh);
                     }
                     void loadAgents();
@@ -665,10 +682,20 @@
             }
         }
 
+        async function showReviewUnavailable(response, viewId) {
+            if (response.status !== 503 && response.status !== 409) return false;
+            const view = document.getElementById(viewId);
+            if (view) view.textContent = (await response.json()).detail || 'Review incomplete. Retry this view.';
+            return true;
+        }
+
         // --- Load & Render Timeline directly to DOM ---
         async function loadTimeline(mode = 'utc') {
             try {
-                const res = await apiFetch(`/cases/${activeCaseId}/timeline`);
+                const path = reviewRoute('timeline');
+                const res = await apiFetch(path);
+                if (path !== reviewRoute('timeline')) return;
+                if (await showReviewUnavailable(res, 'timeline-list')) return;
                 if (res.ok) {
                     const data = await res.json();
                     if (data.events && data.events.length > 0) {
@@ -716,7 +743,13 @@
         // --- Load & Render Flags directly to DOM ---
         async function loadFlags() {
             try {
-                const res = await apiFetch(`/cases/${activeCaseId}/flags`);
+                const path = reviewRoute('flags');
+                const res = await apiFetch(path);
+                if (path !== reviewRoute('flags')) return;
+                if (await showReviewUnavailable(res, 'flags-feed-container')) {
+                    window._currentFlags = [];
+                    return;
+                }
                 if (res.ok) {
                     const data = await res.json();
                     const container = document.getElementById('flags-feed-container');
@@ -744,8 +777,8 @@
                     const cards = flags.map((f, i) => `
                         <div class="card flag-item">
                             <div class="flex items-center justify-between mb-1">
-                                <h3 class="text-sm font-bold text-white">${f.title || (f.conflict_type ? f.conflict_type.toUpperCase() + ' Mismatch' : 'Contradiction')}</h3>
-                                <span class="badge-custom ${f.skeptic_verdict === 'survived' ? 'text-rose-400 bg-rose-950/40 border border-rose-900/50' : 'text-slate-400 bg-slate-800'} text-[10px]">
+                                <h3 class="text-sm font-bold text-white">${safe(f.title || (f.conflict_type ? f.conflict_type.toUpperCase() + ' Mismatch' : 'Contradiction'))}</h3>
+                                <span class="badge-custom ${f.effective_verdict === 'survived' ? 'text-rose-400 bg-rose-950/40 border border-rose-900/50' : 'text-slate-400 bg-slate-800'} text-[10px]">
                                     ${safe(f.reviewer_decision || f.skeptic_verdict || (f.skeptic_reasoning ? 'Needs verification' : 'Pending Skeptic'))}
                                 </span>
                             </div>
@@ -757,21 +790,21 @@
                                     ${safe(f.skeptic_reasoning || 'Review incomplete.')}
                                 </div>
                                 <div class="text-slate-400 text-[11px]">
-                                    Sources: <span class="text-blue-400">${f.source_a || f.claim_a || 'Evidence Note'}</span> | <span class="text-blue-400">${f.source_b || f.claim_b || 'Evidence Note'}</span>
+                                    Sources: <span class="text-blue-400">${safe(f.source_a || f.claim_a || 'Evidence Note')}</span> | <span class="text-blue-400">${safe(f.source_b || f.claim_b || 'Evidence Note')}</span>
                                 </div>
                             </details>
-                            <textarea id="comment-${i}" placeholder="Reason for your decision (required)" class="w-full bg-[#1e1e1e] border border-[#2a2a2a] rounded-none p-2 text-xs text-white my-2 focus:outline-none focus:border-blue-500">${f.reviewer_comment || ''}</textarea>
+                            <textarea id="comment-${i}" placeholder="Reason for your decision (required)" class="w-full bg-[#1e1e1e] border border-[#2a2a2a] rounded-none p-2 text-xs text-white my-2 focus:outline-none focus:border-blue-500">${safe(f.reviewer_comment || '')}</textarea>
                             <div class="flex items-center space-x-2">
                                 <button onclick="resolveFlag(${i}, 'Confirmed')" class="btn-custom g text-xs py-1.5 px-3">Confirm Flag</button>
                                 <button onclick="resolveFlag(${i}, 'Dismissed')" class="btn-custom o text-xs py-1.5 px-3">Dismiss Flag</button>
                                 <span id="res-${i}" class="text-xs font-mono font-bold ml-2 ${f.reviewer_decision ? (f.reviewer_decision.toLowerCase() === 'confirmed' ? 'text-rose-400' : 'text-slate-400') : ''}">
-                                    ${f.reviewer_decision ? 'Decision: ' + f.reviewer_decision : ''}
+                                    ${f.reviewer_decision ? 'Decision: ' + safe(f.reviewer_decision) : ''}
                                 </span>
                             </div>
                         </div>
                     `);
-                    const explained = cards.filter((_, i) => flags[i].skeptic_verdict === 'explained_away');
-                    container.innerHTML = cards.filter((_, i) => flags[i].skeptic_verdict !== 'explained_away').join('') +
+                    const explained = cards.filter((_, i) => flags[i].effective_verdict === 'explained_away');
+                    container.innerHTML = cards.filter((_, i) => flags[i].effective_verdict !== 'explained_away').join('') +
                         (explained.length ? `<details><summary class="cursor-pointer text-slate-400">Compatible claims (${explained.length})</summary>${explained.join('')}</details>` : '');
                 }
             } catch (e) {
@@ -806,25 +839,11 @@
                 });
 
                 if (res.ok) {
-                    if (status === 'Confirmed') window.confirmCount = (window.confirmCount || 0) + 1;
-                    else window.dismissCount = (window.dismissCount || 0) + 1;
-
-                    const confEl = document.getElementById('report-conf-count');
-                    const dismEl = document.getElementById('report-dism-count');
-                    if (confEl) confEl.textContent = window.confirmCount;
-                    if (dismEl) dismEl.textContent = window.dismissCount;
-
-                    const resLabel = document.getElementById(`res-${index}`);
-                    if (resLabel) {
-                        resLabel.textContent = `Decision: ${status}`;
-                        resLabel.className = status === 'Confirmed' ? 'text-xs font-mono font-bold ml-2 text-rose-400' : 'text-xs font-mono font-bold ml-2 text-slate-400';
-                    }
-
                     if (typeof window.showToast === 'function') {
                         window.showToast(`Investigator ${status} flag ${flagId}`, 'success');
                     }
 
-                    await loadAudit();
+                    await Promise.all([loadFlags(), loadAudit(), loadTimeline(), loadGraph(), loadReport()]);
                 } else {
                     const err = await res.json();
                     if (typeof window.showToast === 'function') {
@@ -867,11 +886,180 @@
             return nodes.map((n, i) => ({...n, ...slots[i], radius: Math.min(18, 10 + (n.degree || 1))}));
         }
 
+        const layerVisible = (level, includeWeak) => includeWeak || level !== 'co_occurrence';
+
+        function visibleGraph(nodes, edges, options) {
+            const all = nodes.filter(n => options.claims || n.type !== 'claim');
+            const adjacency = new Map(all.map(n => [n.id, new Set()]));
+            const eligible = edges.filter(e => layerVisible(e.evidence_level, options.weak));
+            for (const e of eligible) {
+                if (!adjacency.has(e.source) || !adjacency.has(e.target)) continue;
+                adjacency.get(e.source).add(e.target);
+                adjacency.get(e.target).add(e.source);
+            }
+            const visited = new Set(), groups = new Map(), isolated = new Set();
+            for (const n of all) {
+                if (visited.has(n.id)) continue;
+                if (!adjacency.get(n.id).size) { isolated.add(n.id); continue; }
+                const members = new Set([n.id]);
+                for (const id of members) {
+                    visited.add(id);
+                    for (const next of adjacency.get(id)) members.add(next);
+                }
+                groups.set(n.id, {label: n.label || n.id, members});
+            }
+            if (isolated.size) groups.set('@isolated', {label: 'Unlinked', members: isolated});
+            const group = groups.get(options.group);
+            const choices = group ? all.filter(n => group.members.has(n.id)) : all;
+            const ids = new Set(choices.map(n => n.id));
+            const focus = ids.has(options.focus) ? options.focus : '';
+            const visible = focus ? choices.filter(n => n.id === focus || adjacency.get(focus).has(n.id)) : choices;
+            const shown = new Set(visible.map(n => n.id));
+            const links = eligible.filter(e => shown.has(e.source) && shown.has(e.target)
+                && (!focus || e.source === focus || e.target === focus));
+            return {groups, group: group ? options.group : '', choices, focus, nodes: visible, edges: links};
+        }
+
+        function updateSelectors(view, group, focus) {
+            if (group) {
+                group.replaceChildren(new Option('All groups', ''));
+                for (const [id, component] of view.groups) {
+                    group.add(new Option(component.label + ' · ' + component.members.size, id));
+                }
+                group.value = view.group;
+            }
+            focus.replaceChildren(new Option('All entities', ''));
+            view.choices.forEach(n => focus.add(new Option(n.label || n.id, n.id)));
+            focus.value = view.focus;
+        }
+
+        function layoutGraph(graph, selected) {
+            const radial = selected && graph.nodes.length >= 4 && graph.nodes.length <= 15;
+            const columns = radial ? 5 : Math.max(2, Math.min(6, Math.ceil(Math.sqrt(graph.nodes.length))));
+            const mappedNodes = positionNodes(graph.nodes, graph.edges || [], columns);
+
+            const totalH = radial ? 570 : Math.ceil(mappedNodes.length / columns) * 132 + 26;
+            if (radial) {
+                let i = 0;
+                for (const n of mappedNodes) {
+                    const hub = n.id === selected;
+                    const angle = hub ? 0 : (2 * Math.PI * i++ / (mappedNodes.length - 1));
+                    n.x = 484 + (hub ? 0 : 380 * Math.cos(angle));
+                    n.y = 275 + (hub ? 0 : 214 * Math.sin(angle));
+                }
+            }
+            return {radial, columns, mappedNodes, totalH};
+        }
+
+        function drawGraph(svg, graph, selected, zoom, layout) {
+            const {radial, columns, mappedNodes, totalH} = layout;
+            const dense = mappedNodes.length > 12 || graph.edges.filter(e => layerVisible(e.evidence_level, false)).length > 14;
+            svg.setAttribute('viewBox', `0 0 ${columns * 192 + 8} ${totalH}`);
+            svg.style.width = (zoom * 100) + '%';
+            svg.style.minWidth = columns * 156 * zoom + 'px';
+            svg.style.minHeight = Math.min(420, totalH) + 'px';
+            const pairs = new Map();
+            const captions = mappedNodes.flatMap(n => [
+                {x:n.x, y:n.y, half:n.radius + 4, clearance:n.radius + 9},
+                {x:n.x, y:n.y+n.radius+14, half:Math.min(90, n.label?.length * 3.3 || 30)}
+            ]);
+            function edgeCaption(relation, x, y, color) {
+                const half = relation.length * 3.5 + 5;
+                if (x < half || x + half > columns * 192 + 8) return;
+                for (const offset of [0, -15, 15, -30, 30, -45, 45]) {
+                    if (y+offset < 12 || y+offset > totalH-5) continue;
+                    if (captions.some(p => Math.abs(x-p.x) < half+p.half && Math.abs(y+offset-p.y) < (p.clearance || 14))) continue;
+                    captions.push({x, y:y+offset, half});
+                    return `<text x="${x}" y="${y+offset}" text-anchor="middle" font-size="10" stroke="#10141a" stroke-width="4" paint-order="stroke" fill="${color}">${relation}</text>`;
+                }
+                return '';
+            }
+            // Map edges
+            let linesHTML = '';
+            if (graph.edges && graph.edges.length > 0) {
+                linesHTML = graph.edges.map(e => {
+                    let sourceIdx = typeof e.source === 'number' ? e.source : mappedNodes.findIndex(n => n.id === e.source);
+                    let targetIdx = typeof e.target === 'number' ? e.target : mappedNodes.findIndex(n => n.id === e.target);
+                    if (sourceIdx === -1 || targetIdx === -1) return '';
+                    const n1 = mappedNodes[sourceIdx];
+                    const n2 = mappedNodes[targetIdx];
+                    const isConflict = !!e.conflict;
+                    const weak = !isConflict && e.evidence_level !== 'explicit_relation';
+                    const pair = [sourceIdx, targetIdx].sort().join('-');
+                    const lane = weak && e.evidence_level === "co_occurrence" ? 0 : (pairs.get(pair) || 0);
+                    if (e.evidence_level !== "co_occurrence") pairs.set(pair, lane + 1);
+                    const dx = n2.x - n1.x, dy = n2.y - n1.y, length = Math.hypot(dx, dy) || 1;
+                    let bend = (sourceIdx > targetIdx ? -1 : 1) * (lane % 2 ? -1 : 1) * (Math.min(110, length * .18) + 26 * lane);
+                    // Route the curve clear of intermediate nodes. Its offset at t is 2t(1-t) times the bend.
+                    if (radial && !lane) bend = 0;
+                    else if (!weak && mappedNodes.length <= 100) {
+                        const obstacles = mappedNodes.map(n => {
+                            const t = ((n.x-n1.x)*dx + (n.y-n1.y)*dy) / (length*length);
+                            const side = ((n.y-n1.y)*dx - (n.x-n1.x)*dy) / length;
+                            return {t, side, radius:n.radius+9};
+                        }).filter(p => p.t > 0 && p.t < 1);
+                        const clear = b => obstacles.every(p => Math.abs(p.side-2*p.t*(1-p.t)*b) > p.radius);
+                        bend = [bend, -bend, bend*2, -bend*2, 0].find(clear) ?? bend;
+                    }
+                    const x = (n1.x + n2.x) / 2 - dy / length * bend;
+                    const y = (n1.y + n2.y) / 2 + dx / length * bend;
+                    const end = Math.hypot(n2.x - x, n2.y - y) || 1;
+                    const tx = n2.x - (n2.x - x) / end * (n2.radius + 3);
+                    const ty = n2.y - (n2.y - y) / end * (n2.radius + 3);
+                    const relation = graphText(e.relation || '').replaceAll('_', ' ');
+                    return `
+                        <g data-from="${sourceIdx}" data-to="${targetIdx}" data-evidence="${e.evidence_level === 'co_occurrence' ? 'weak' : 'strong'}">
+                        <path d="M ${n1.x} ${n1.y} Q ${x} ${y} ${tx} ${ty}" fill="none"
+                              ${e.directed ? 'marker-end="url(#direction)"' : ''}
+                              data-from="${sourceIdx}" data-to="${targetIdx}"
+                              data-evidence="${weak && e.evidence_level !== 'uncertain' ? 'weak' : 'strong'}"
+                              stroke="${isConflict ? '#ff4d5e' : e.evidence_level === 'uncertain' ? '#fbbf24' : weak ? '#f2b84b' : '#3b8cff'}"
+                              stroke-width="${isConflict ? 3 : weak ? 1 : 2}"
+                              stroke-opacity="${weak ? (e.evidence_level === 'uncertain' ? 0.85 : 0.28) : 1}"
+                              ${isConflict || e.evidence_level === 'uncertain' ? 'stroke-dasharray="6 4"' : ''}><title>${graphText([e.directed ? e.source+' -> '+e.target : '', e.relation, e.evidence_level, ...(e.quotes || []).map(q=>[q.claim_id,q.source_file_id,q.source_ref,q.when,q.text].filter(Boolean).join(' - ')), ...(e.claims || [])].join(' · '))}</title></path>
+                        ${(dense && zoom < 1.6 && !selected && !isConflict && e.evidence_level !== 'uncertain') || (weak && e.evidence_level !== 'uncertain') ? '' : edgeCaption(relation, (n1.x+n2.x+2*x)/4, (n1.y+n2.y+2*y)/4, isConflict ? '#ff7582' : weak ? '#fbbf24' : '#a0caff')}
+                        </g>`;
+                }).join('');
+            }
+
+            const graphShortLabel = value => value.length > 24 ? value.slice(0, 15) + "…" + value.slice(-7) : value;
+            let nodesHTML = mappedNodes.map((n, i) => `
+                <g class="node" tabindex="0" role="button" onclick="pickNode(${i})"
+                   onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();pickNode(${i})}">
+                    <title>${graphText(n.label || n.id)}</title><circle cx="${n.x}" cy="${n.y}" r="${n.radius}"
+                            fill="${window.graphColor?.(n.type) || '#3b8cff'}"
+                            fill-opacity="1"
+                            ${n.radius >= 18 ? 'stroke="#fff" stroke-width="2"' : ''}/>
+                    <text x="${n.x}" y="${n.y + n.radius + 14}" text-anchor="middle" font-size="12" stroke="#10141a" stroke-width="4" paint-order="stroke" fill="#dee7f2">
+                        ${graphShortLabel(n.label || n.id).replace(/[&<>"']/g, ch => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[ch]))}
+                    </text>
+                </g>
+            `).join('');
+
+            svg.innerHTML = '<defs><marker id="direction" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><polygon points="0,0 6,3 0,6" fill="#80b7ff"/></marker></defs>' + linesHTML + nodesHTML;
+        }
+
+        function syncGraph(graph) {
+            window._currentGraphNodes = graph.nodes;
+            window._currentGraphEdges = graph.edges;
+            window._graphEvents = graph.nodes.length ? graph.events || [] : [];
+            window.applyGraphJSON?.(graph);
+        }
+
         async function loadGraph() {
             try {
                 const caseId = activeCaseId;
                 if (!caseId || !await window.loadIdentityQuestions(caseId) || caseId !== activeCaseId) return;
-                const res = await apiFetch(`/cases/${activeCaseId}/graph`);
+                const path = reviewRoute('graph');
+                const res = await apiFetch(path);
+                if (path !== reviewRoute('graph')) return;
+                if (caseId !== activeCaseId) return;
+                if (await showReviewUnavailable(res, 'graph-side-panel')) {
+                    document.getElementById('network-svg')?.replaceChildren();
+                    syncGraph({nodes: [], edges: []});
+                    if (window.graphMode === '3d') window.render3DGraph?.();
+                    return;
+                }
                 if (res.ok) {
                     const graph = await res.json();
                     if (graph.disputes) {
@@ -879,7 +1067,7 @@
                         graph.edges = graph.edges.concat(graph.disputes.edges);
                     }
                     if (caseId !== activeCaseId) return;
-                    if (graph.nodes && graph.nodes.length > 0) {
+                    if (Array.isArray(graph.nodes)) {
                         const sourceNodes = graph.nodes, sourceEdges = graph.edges || [];
                         const panel = document.getElementById('graph-side-panel');
                         const resetDetails = () => {
@@ -891,186 +1079,28 @@
                         const group = document.getElementById('graph-group');
                         const scale = document.getElementById('graph-scale');
                         function redraw() {
-                            const zoom = Number(scale?.value) || 1;
-                            let all = sourceNodes.filter(n => !claims || claims.checked || n.type !== 'claim');
-                            if (group) {
-                                // Recompute connected components using only the visible evidence layers.
-                                const adjacency = new Map(all.map(n => [n.id, new Set()]));
-                                for (const e of sourceEdges) {
-                                    if (!toggle.checked && e.evidence_level === 'co_occurrence') continue;
-                                    if (!adjacency.has(e.source) || !adjacency.has(e.target)) continue;
-                                    adjacency.get(e.source).add(e.target);
-                                    adjacency.get(e.target).add(e.source);
-                                }
-                                const visited = new Set(), groups = new Map(), isolated = new Set();
-                                const selected = group.value;
-                                group.replaceChildren(new Option('All groups', ''));
-                                for (const n of all) {
-                                    if (visited.has(n.id)) continue;
-                                    if (!adjacency.get(n.id).size) { isolated.add(n.id); continue; }
-                                    const members = new Set([n.id]);
-                                    for (const id of members) {
-                                        visited.add(id);
-                                        for (const next of adjacency.get(id)) members.add(next);
-                                    }
-                                    groups.set(n.id, members);
-                                    group.add(new Option((n.label || n.id) + ' · ' + members.size, n.id));
-                                }
-                                if (isolated.size) {
-                                    groups.set('@isolated', isolated);
-                                    group.add(new Option('Unlinked · ' + isolated.size, '@isolated'));
-                                }
-                                group.value = groups.has(selected) ? selected : '';
-                                if (group.value) all = all.filter(n => groups.get(group.value).has(n.id));
-                            }
-                            const previous = focus.value;
-                            focus.replaceChildren(new Option('All entities', ''));
-                            all.forEach(n => focus.add(new Option(n.label || n.id, n.id)));
-                            focus.value = all.some(n => n.id === previous) ? previous : '';
-                            const ids = new Set(all.map(n => n.id));
-                            const links = sourceEdges.filter(e => ids.has(e.source) && ids.has(e.target));
-                            const neighbors = new Set([focus.value]);
-                            if (focus.value) for (const e of links) {
-                                if (!toggle.checked && e.evidence_level === 'co_occurrence') continue;
-                                if (e.source === focus.value) neighbors.add(e.target);
-                                if (e.target === focus.value) neighbors.add(e.source);
-                            }
-                            graph.nodes = focus.value ? all.filter(n => neighbors.has(n.id)) : all;
-                            graph.edges = focus.value ? links.filter(e => e.source === focus.value || e.target === focus.value) : links;
-                            const dense = graph.nodes.length > 12 || graph.edges.filter(e => e.evidence_level !== 'co_occurrence').length > 14;
+                            const view = visibleGraph(sourceNodes, sourceEdges, {
+                                claims: !claims || claims.checked, weak: toggle.checked,
+                                group: group?.value, focus: focus.value
+                            });
+                            updateSelectors(view, group, focus);
+                            graph.nodes = view.nodes;
+                            graph.edges = view.edges;
                             const summary = document.getElementById('graph-summary');
-                            const shown = graph.edges.filter(e => toggle.checked || e.evidence_level !== 'co_occurrence');
-                            if (summary) summary.textContent = graph.nodes.length + ' nodes · ' + shown.length + ' links';
-                            if (!graph.nodes.length) {
-                                document.getElementById('network-svg').replaceChildren();
-                                window._currentGraphNodes = [];
-                                window._currentGraphEdges = [];
-                                window.applyGraphJSON?.(graph);
-                                if (window.graphMode === '3d') window.render3DGraph?.();
-                                return;
-                            }
-                            window._currentGraphNodes = graph.nodes;
-                            window._graphEvents = graph.events || [];
-                            window._currentGraphEdges = graph.edges || [];
-
-                            // 1. Sync with dashboard.html's graph data structures
-                            if (typeof window.applyGraphJSON === 'function') {
-                                try { window.applyGraphJSON(graph); } catch (_) {}
-                            }
-
-                            // 2. Render 2D SVG
+                            if (summary) summary.textContent = graph.nodes.length + ' nodes · ' + graph.edges.length + ' links';
+                            syncGraph(graph);
                             const svg = document.getElementById('network-svg');
-                            if (svg) {
-                                const radial = focus.value && graph.nodes.length >= 4 && graph.nodes.length <= 15;
-                                const columns = radial ? 5 : Math.max(2, Math.min(6, Math.ceil(Math.sqrt(graph.nodes.length))));
-                                const mappedNodes = positionNodes(graph.nodes, graph.edges || [], columns);
+                            if (!graph.nodes.length) {
+                                svg?.replaceChildren();
+                                if (panel) panel.textContent = 'No entities to display. Check analysis status and graph filters.';
+                            } else if (svg) {
+                                const layout = layoutGraph(graph, view.focus);
+                                const {mappedNodes} = layout;
                                 window._currentGraphNodes = mappedNodes;
-                                const totalH = radial ? 570 : Math.ceil(mappedNodes.length / columns) * 132 + 26;
-                                if (radial) {
-                                    let i = 0;
-                                    for (const n of mappedNodes) {
-                                        const hub = n.id === focus.value;
-                                        const angle = hub ? 0 : (2 * Math.PI * i++ / (mappedNodes.length - 1));
-                                        n.x = 484 + (hub ? 0 : 380 * Math.cos(angle));
-                                        n.y = 275 + (hub ? 0 : 214 * Math.sin(angle));
-                                    }
-                                }
-                                svg.setAttribute('viewBox', `0 0 ${columns * 192 + 8} ${totalH}`);
-                                svg.style.width = (zoom * 100) + '%';
-                                svg.style.minWidth = columns * 156 * zoom + 'px';
-                                svg.style.minHeight = Math.min(420, totalH) + 'px';
-                                const pairs = new Map();
-                                const captions = mappedNodes.flatMap(n => [
-                                    {x:n.x, y:n.y, half:n.radius + 4, clearance:n.radius + 9},
-                                    {x:n.x, y:n.y+n.radius+14, half:Math.min(90, n.label?.length * 3.3 || 30)}
-                                ]);
-                                function edgeCaption(relation, x, y, color) {
-                                    const half = relation.length * 3.5 + 5;
-                                    if (x < half || x + half > columns * 192 + 8) return;
-                                    for (const offset of [0, -15, 15, -30, 30, -45, 45]) {
-                                        if (y+offset < 12 || y+offset > totalH-5) continue;
-                                        if (captions.some(p => Math.abs(x-p.x) < half+p.half && Math.abs(y+offset-p.y) < (p.clearance || 14))) continue;
-                                        captions.push({x, y:y+offset, half});
-                                        return `<text x="${x}" y="${y+offset}" text-anchor="middle" font-size="10" stroke="#10141a" stroke-width="4" paint-order="stroke" fill="${color}">${relation}</text>`;
-                                    }
-                                    return '';
-                                }
-                                // Map edges
-                                let linesHTML = '';
-                                if (graph.edges && graph.edges.length > 0) {
-                                    linesHTML = graph.edges.map(e => {
-                                        let sourceIdx = typeof e.source === 'number' ? e.source : mappedNodes.findIndex(n => n.id === e.source);
-                                        let targetIdx = typeof e.target === 'number' ? e.target : mappedNodes.findIndex(n => n.id === e.target);
-                                        if (sourceIdx === -1 || targetIdx === -1) return '';
-                                        const n1 = mappedNodes[sourceIdx];
-                                        const n2 = mappedNodes[targetIdx];
-                                        const isConflict = !!e.conflict;
-                                        const weak = !isConflict && e.evidence_level !== 'explicit_relation';
-                                        const pair = [sourceIdx, targetIdx].sort().join('-');
-                                        const lane = weak && e.evidence_level === "co_occurrence" ? 0 : (pairs.get(pair) || 0);
-                                        if (e.evidence_level !== "co_occurrence") pairs.set(pair, lane + 1);
-                                        const dx = n2.x - n1.x, dy = n2.y - n1.y, length = Math.hypot(dx, dy) || 1;
-                                        let bend = (sourceIdx > targetIdx ? -1 : 1) * (lane % 2 ? -1 : 1) * (Math.min(110, length * .18) + 26 * lane);
-                                        // Route the curve clear of intermediate nodes. Its offset at t is 2t(1-t) times the bend.
-                                        if (radial && !lane) bend = 0;
-                                        else if (!weak && mappedNodes.length <= 100) {
-                                            const obstacles = mappedNodes.map(n => {
-                                                const t = ((n.x-n1.x)*dx + (n.y-n1.y)*dy) / (length*length);
-                                                const side = ((n.y-n1.y)*dx - (n.x-n1.x)*dy) / length;
-                                                return {t, side, radius:n.radius+9};
-                                            }).filter(p => p.t > 0 && p.t < 1);
-                                            const clear = b => obstacles.every(p => Math.abs(p.side-2*p.t*(1-p.t)*b) > p.radius);
-                                            bend = [bend, -bend, bend*2, -bend*2, 0].find(clear) ?? bend;
-                                        }
-                                        const x = (n1.x + n2.x) / 2 - dy / length * bend;
-                                        const y = (n1.y + n2.y) / 2 + dx / length * bend;
-                                        const end = Math.hypot(n2.x - x, n2.y - y) || 1;
-                                        const tx = n2.x - (n2.x - x) / end * (n2.radius + 3);
-                                        const ty = n2.y - (n2.y - y) / end * (n2.radius + 3);
-                                        const relation = graphText(e.relation || '').replaceAll('_', ' ');
-                                        return `
-                                            <g data-from="${sourceIdx}" data-to="${targetIdx}" data-evidence="${e.evidence_level === 'co_occurrence' ? 'weak' : 'strong'}">
-                                            <path d="M ${n1.x} ${n1.y} Q ${x} ${y} ${tx} ${ty}" fill="none"
-                                                  ${e.directed ? 'marker-end="url(#direction)"' : ''}
-                                                  data-from="${sourceIdx}" data-to="${targetIdx}"
-                                                  data-evidence="${weak && e.evidence_level !== 'uncertain' ? 'weak' : 'strong'}"
-                                                  stroke="${isConflict ? '#ff4d5e' : e.evidence_level === 'uncertain' ? '#fbbf24' : weak ? '#f2b84b' : '#3b8cff'}"
-                                                  stroke-width="${isConflict ? 3 : weak ? 1 : 2}"
-                                                  stroke-opacity="${weak ? (e.evidence_level === 'uncertain' ? 0.85 : 0.28) : 1}"
-                                                  ${isConflict || e.evidence_level === 'uncertain' ? 'stroke-dasharray="6 4"' : ''}><title>${graphText([e.directed ? e.source+' -> '+e.target : '', e.relation, e.evidence_level, ...(e.quotes || []).map(q=>[q.claim_id,q.source_file_id,q.source_ref,q.when,q.text].filter(Boolean).join(' - ')), ...(e.claims || [])].join(' · '))}</title></path>
-                                            ${(dense && zoom < 1.6 && !focus.value && !isConflict && e.evidence_level !== 'uncertain') || (weak && e.evidence_level !== 'uncertain') ? '' : edgeCaption(relation, (n1.x+n2.x+2*x)/4, (n1.y+n2.y+2*y)/4, isConflict ? '#ff7582' : weak ? '#fbbf24' : '#a0caff')}
-                                            </g>`;
-                                    }).join('');
-                                }
-
-                                const graphShortLabel = value => value.length > 24 ? value.slice(0, 15) + "…" + value.slice(-7) : value;
-                                let nodesHTML = mappedNodes.map((n, i) => `
-                                    <g class="node" onclick="pickNode(${i})">
-                                        <title>${graphText(n.label || n.id)}</title><circle cx="${n.x}" cy="${n.y}" r="${n.radius}"
-                                                fill="${window.graphColor?.(n.type) || '#3b8cff'}"
-                                                fill-opacity="1"
-                                                ${n.radius >= 18 ? 'stroke="#fff" stroke-width="2"' : ''}/>
-                                        <text x="${n.x}" y="${n.y + n.radius + 14}" text-anchor="middle" font-size="12" stroke="#10141a" stroke-width="4" paint-order="stroke" fill="#dee7f2">
-                                            ${graphShortLabel(n.label || n.id).replace(/[&<>"']/g, ch => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[ch]))}
-                                        </text>
-                                    </g>
-                                `).join('');
-
-                                svg.innerHTML = '<defs><marker id="direction" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><polygon points="0,0 6,3 0,6" fill="#80b7ff"/></marker></defs>' + linesHTML + nodesHTML;
-                                window.graphLinkVisible = (from, to, level) => {
-                                    if (!toggle.checked && level === 'co_occurrence') return false;
-                                    return !focus.value || [from, to].some(i => mappedNodes[i]?.id === focus.value);
-                                };
-                                function filterLinks() {
-                                    svg.querySelectorAll('g[data-evidence]').forEach(path => {
-                                        const {from, to, evidence} = path.dataset;
-                                        const level = evidence === 'weak' ? 'co_occurrence' : 'explicit_relation';
-                                        path.style.display = window.graphLinkVisible(from, to, level) ? '' : 'none';
-                                    });
-                                }
-                                filterLinks();
+                                drawGraph(svg, graph, view.focus, Number(scale?.value) || 1, layout);
+                                if (view.focus) window.pickNode(view.nodes.findIndex(node => node.id === view.focus));
+                                else resetDetails();
                             }
-
                             if (window.graphMode === '3d') window.render3DGraph?.();
                         }
                         if (group) group.onchange = () => {
@@ -1080,11 +1110,7 @@
                         };
                         if (scale) scale.onchange = redraw;
                         toggle.onchange = redraw;
-                        focus.onchange = () => {
-                            redraw();
-                            if (!focus.value) resetDetails();
-                            else window.pickNode(graph.nodes.findIndex(n => n.id === focus.value));
-                        };
+                        focus.onchange = redraw;
                         if (claims) claims.onchange = () => {
                             redraw();
                             if (!focus.value) resetDetails();
@@ -1184,11 +1210,15 @@
                 window._latestReport = null;
                 return null;
             }
-            if (msgEl) msgEl.textContent = "Compiling court-ready report from ledger...";
+            if (msgEl) msgEl.textContent = "Loading investigation report…";
 
             let report = null;
+            let error = 'Report unavailable. Check the investigation status and retry.';
             try {
-                const res = await apiFetch(`/cases/${activeCaseId}/report`);
+                const path = reviewRoute('report');
+                const res = await apiFetch(path);
+                if (path !== reviewRoute('report')) return;
+                if (res.status === 409 || res.status === 503) error = (await res.json()).detail || error;
                 if (res.ok) {
                     report = await res.json();
                 }
@@ -1199,20 +1229,13 @@
             if (msgEl) msgEl.textContent = "";
 
             if (!report) {
+                window._latestReport = null;
+                document.getElementById('court-report-preview')?.remove();
+                if (msgEl) msgEl.textContent = error;
                 return null;
             }
 
             window._latestReport = report;
-
-            // 1. Update modal dialog stats if elements exist
-            const confEl = document.getElementById('report-conf-count');
-            const dismEl = document.getElementById('report-dism-count');
-            if (confEl && report.case_summary) {
-                confEl.textContent = report.case_summary.contradictions_survived ?? 0;
-            }
-            if (dismEl && report.case_summary) {
-                dismEl.textContent = report.case_summary.contradictions_explained ?? 0;
-            }
 
             const dialogList = document.querySelector('#report-dialog ul');
             if (dialogList && report.case_summary) {
@@ -1221,7 +1244,7 @@
                     ${report.analysis_status === 'partial' ? '<li class="text-amber-400">Partial report · Incomplete checks remain unverified</li>' : ''}
                     <li><b>${cs.total_evidence_files || 0}</b> files sealed: <b>${cs.verified_files || 0}</b> verified, <b>${cs.tampered_files || 0}</b> tampered, <b>${cs.quarantined_files || 0}</b> quarantined</li>
                     <li><b>${cs.total_claims_extracted || 0}</b> extracted timeline claims</li>
-                    <li><b>${cs.total_contradictions_found || 0}</b> contradiction flags: <span class="font-bold text-rose-600">${cs.contradictions_survived || 0} confirmed</span>, <span class="font-bold text-slate-600">${cs.contradictions_explained || 0} dismissed</span></li>
+                    <li><b>${cs.total_contradictions_found || 0}</b> contradiction flags: <span class="font-bold text-rose-600">${cs.contradictions_survived || 0} survived review</span>, <span class="font-bold text-slate-600">${cs.contradictions_explained || 0} explained away</span></li>
                     <li>Entity Network: <b>${cs.total_entities_identified || 0}</b> entities cross-referenced</li>
                     <li class="mono text-[11px] text-emerald-600 font-bold">SHA-256 Seal: ${(report.report_hash_sha256 || '').slice(0, 24)}…</li>
                 `;
@@ -1257,10 +1280,10 @@
             const evidenceRows = evidence.map(e => `
                 <tr class="border-b border-[#222]">
                     <td class="p-3 mono font-bold text-blue-400">${e.file_id || '-'}</td>
-                    <td class="p-3 text-slate-200 font-medium">${e.filename || '-'}</td>
+                    <td class="p-3 text-slate-200 font-medium">${graphText(e.filename || '-')}</td>
                     <td class="p-3">
                         <span class="badge-custom ${e.status === 'verified' ? 'ok' : 'err'} text-[10px] uppercase font-bold">
-                            ${e.status || 'unknown'}
+                            ${graphText(e.status || 'unknown')}
                         </span>
                     </td>
                     <td class="p-3 mono text-slate-400 text-xs truncate max-w-[150px]" title="${e.sha256 || ''}">
@@ -1274,13 +1297,13 @@
             const survivedCards = survived.length ? survived.map(f => `
                 <div class="p-3.5 bg-[#181818] border-l-4 border-rose-500 border border-[#2a2a2a] flex flex-col gap-1.5">
                     <div class="flex items-center justify-between">
-                        <span class="mono text-xs font-black text-rose-400">${f.flag_id || 'FLAG'} · ${f.conflict_type ? f.conflict_type.toUpperCase() : 'CONFLICT'}</span>
+                        <span class="mono text-xs font-black text-rose-400">${graphText(f.flag_id || 'FLAG')} · ${graphText(f.conflict_type ? f.conflict_type.toUpperCase() : 'CONFLICT')}</span>
                         <span class="badge-custom err text-[10px]">SURVIVED SKEPTIC REVIEW</span>
                     </div>
-                    <p class="text-xs text-slate-200 leading-relaxed">${f.description || ''}</p>
+                    <p class="text-xs text-slate-200 leading-relaxed">${graphText(f.description || '')}</p>
                     <div class="flex items-center gap-4 text-[11px] mono text-slate-400 mt-1">
-                        <span>Claim A: <b class="text-slate-300">${f.claim_a || '-'}</b></span>
-                        <span>Claim B: <b class="text-slate-300">${f.claim_b || '-'}</b></span>
+                        <span>Claim A: <b class="text-slate-300">${graphText(f.claim_a || '-')}</b></span>
+                        <span>Claim B: <b class="text-slate-300">${graphText(f.claim_b || '-')}</b></span>
                     </div>
                 </div>
             `).join('') : '<p class="text-xs text-slate-400 p-3 italic">No surviving contradictions detected.</p>';
@@ -1294,22 +1317,22 @@
             ].filter(([,items]) => items?.length).map(([title,items]) =>
                 `<details open class="card text-xs leading-relaxed"><summary class="font-bold cursor-pointer">${title} (${items.length})</summary>
                  <ul class="list-disc pl-5 mt-2 space-y-2">${items.map(v => '<li>' + graphText(v) + '</li>').join('')}</ul></details>`).join('');
-            const timelineRows = timeline.slice(0, 10).map(t => `
+            const timelineRows = timeline.map(t => `
                 <tr class="border-b border-[#222]">
                     <td class="p-2.5 mono text-xs text-emerald-400 font-bold">${t.approximate ? '≈ ' : ''}${graphText(t.when || '-')}</td>
                     <td class="p-2.5 text-xs text-slate-200">${graphText(t.text || '-')}<small class="block text-slate-400">${graphText([t.claim_id, t.source_ref].filter(Boolean).join(' · '))}</small></td>
-                    <td class="p-2.5 mono text-xs text-slate-400">${t.source_file_id || '-'}</td>
+                    <td class="p-2.5 mono text-xs text-slate-400">${graphText(t.source_file_id || '-')}</td>
                     <td class="p-2.5 mono text-xs text-blue-400">${t.confidence ? (t.confidence * 100).toFixed(0) + '%' : '-'}</td>
                 </tr>
             `).join('');
 
-            const leadsCards = leads.slice(0, 4).map(l => `
+            const leadsCards = leads.map(l => `
                 <div class="p-3 bg-[#181818] border border-[#2a2a2a]">
                     <div class="flex items-center justify-between mb-1">
-                        <span class="font-bold text-xs text-white">${l.entity_label || l.entity_id}</span>
-                        <span class="badge-custom text-[10px] bg-blue-900/40 text-blue-300 uppercase">${l.entity_type || 'entity'}</span>
+                        <span class="font-bold text-xs text-white">${graphText(l.entity_label || l.entity_id)}</span>
+                        <span class="badge-custom text-[10px] bg-blue-900/40 text-blue-300 uppercase">${graphText(l.entity_type || 'entity')}</span>
                     </div>
-                    <p class="text-xs text-slate-300 leading-relaxed">${l.suggestion || 'Review entity records.'}</p>
+                    <p class="text-xs text-slate-300 leading-relaxed">${graphText(l.suggestion || 'Review entity records.')}</p>
                     <div class="text-[10px] mono text-amber-400 mt-1.5">Suspiciousness: ${((l.suspiciousness_score || 0) * 100).toFixed(0)}%</div>
                 </div>
             `).join('');
@@ -1324,7 +1347,7 @@
                             <span>${report.analysis_status === 'partial' ? 'Incomplete investigation' : 'Forensic investigation'}</span>
                         </div>
                         <h2 class="text-base font-extrabold text-white mt-0.5">Forensic Investigation Report</h2>
-                        <p class="mono text-xs text-slate-400">Case: ${report.case_name || activeCaseId} (${report.case_id || activeCaseId}) · Generated: ${report.generated_at || 'Just now'}</p>
+                        <p class="mono text-xs text-slate-400">Case: ${graphText(report.case_name || activeCaseId)} (${report.case_id || activeCaseId}) · Generated: ${report.generated_at || 'Just now'}</p>
                     </div>
                     <div class="flex items-center space-x-2">
                         <button onclick="downloadCourtReport('txt')" class="btn-custom g text-xs py-2 px-3 flex items-center space-x-1.5">
@@ -1410,7 +1433,7 @@
                     <div class="flex items-center justify-between mb-3 border-b border-[#222] pb-2">
                         <h3 class="text-sm font-extrabold text-white flex items-center gap-2">
                             <i data-lucide="clock" class="w-4 h-4 text-blue-400"></i>
-                            <span>Section 3 — Reported Timeline (First ${Math.min(timeline.length, 10)} Events)</span>
+                            <span>Section 3 — Reported Timeline</span>
                         </h3>
                         <span class="mono text-[11px] text-slate-400">${timeline.length} Total Events</span>
                     </div>
@@ -1455,10 +1478,10 @@
                                 <span class="text-sm font-extrabold text-emerald-300">CRYPTOGRAPHIC TAMPER-EVIDENT REPORT SEAL</span>
                             </div>
                             <div class="mono text-xs text-slate-300 break-all select-all font-bold">
-                                SHA-256: <span class="text-emerald-400">${report.report_hash_sha256 || 'N/A'}</span>
+                                SHA-256: <span class="text-emerald-400">${graphText(report.report_hash_sha256 || 'N/A')}</span>
                             </div>
                             <p class="text-[11px] text-slate-400">
-                                This forensic dossier was autonomously synthesized from cryptographically sealed vault markdown notes and SHA-256 ledger entries. Any post-generation modification invalidates this hash.
+                                This digest covers the structured report data before formatting. The text and PDF exports have different file hashes.
                             </p>
                         </div>
                         <div class="shrink-0 flex items-center space-x-2">
@@ -1478,7 +1501,9 @@
 
         window.downloadCourtReport = async function (format = 'txt') {
             try {
-                const res = await apiFetch(`/cases/${activeCaseId}/report/download`);
+                const path = reviewRoute('report/download');
+                const res = await apiFetch(path);
+                if (path !== reviewRoute('report/download')) return;
                 if (res.ok) {
                     const blob = await res.blob();
                     const url = window.URL.createObjectURL(blob);
@@ -1532,17 +1557,24 @@
                         th, td { border: 1px solid #ddd; padding: 6px; text-align: left; }
                         th { background: #f5f5f5; font-weight: bold; }
                         .card { border: 1px solid #ccc; padding: 10px; margin-bottom: 12px; }
-                        @media print { button { display: none !important; } }
+                        @media print {
+                            button, svg { display: none !important; }
+                            body { overflow-wrap: anywhere; }
+                            table { table-layout: fixed; }
+                            tr, li { break-inside: avoid; }
+                            h2, h3, summary { break-after: avoid; }
+                        }
                     </style>
                 </head>
                 <body>
-                    <div style="text-align: right; font-size: 10px; color: #666;">AUTONOMOUS EVIDENCE WORKSPACE · SEC 65B BSA COMPLIANT</div>
-                    <h1>CHITRAGUPTA · COURT-READY FORENSIC REPORT</h1>
+                    <div style="text-align: right; font-size: 10px; color: #666;">AUTONOMOUS EVIDENCE WORKSPACE · FOR INVESTIGATOR REVIEW</div>
+                    <h1>CHITRAGUPTA · FORENSIC INVESTIGATION REPORT</h1>
                     ${previewEl.innerHTML}
                 </body>
                 </html>
             `);
             printWin.document.close();
+            printWin.document.querySelectorAll('details').forEach(el => { el.open = true; });
             printWin.focus();
             setTimeout(() => {
                 printWin.print();
@@ -1567,7 +1599,7 @@
                 if (dialog) dialog.showModal();
 
                 if (typeof window.showToast === 'function') {
-                    window.showToast('Court-ready report compiled with SHA-256 seal!', 'success');
+                    window.showToast('Investigation report generated.', 'success');
                 }
             };
 

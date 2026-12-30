@@ -37,15 +37,3 @@ class Checkpoints:
     def progress(self, stage, done, total):
         self.conn.execute("UPDATE analysis_runs SET progress_detail=? WHERE run_id=?",
                           (f"{stage} · {done}/{total} checked · {self.reused} reused this run", self.run))
-
-
-def note_files(folder, case_id, kind):
-    """Use current run IDs during analysis and last published IDs for dashboard reads."""
-    from .snapshot import published_state
-    journal = current.get()
-    state = journal.state if journal and journal.case == case_id else published_state(case_id)
-    ids = state.get(kind + "_ids")
-    if ids is None:
-        return sorted(folder.glob("*.md"))
-    selected = set(ids)
-    return sorted(path for path in folder.glob("*.md") if path.stem in selected)

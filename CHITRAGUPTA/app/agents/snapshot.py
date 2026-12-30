@@ -1,52 +1,84 @@
 """Read one published analysis at a time. Keep old vault notes for provenance."""
-import json
-import logging
+from . import checkpoints, report_integrity
 from contextlib import closing
 
 from ..db import get_connection
-from ..vault.notes import parse_note
+from .. import flag_reviews
+from ..vault.notes import ReviewUnavailable, read_review_note
 from ..vault.writer import VaultWriter
 
-logger = logging.getLogger(__name__)
+
+def active_state(case_id):
+    journal = checkpoints.current.get()
+    if journal and journal.case == case_id:
+        return journal.state
+    return published_state(case_id)
 
 
-def notes(case_id, kind, state):
-    """Ignore archived runs before parsing their notes, including large media histories."""
-    folder = {"claim": "claims", "flag": "flags", "entity": "entities", "evidence": "evidence"}[kind]
+def notes(case_id, kind, state=None):
+    """Read a complete selection or fail. Archived files are never parsed."""
+    if state is None:
+        state = active_state(case_id)
+    folder, key, selection = {
+        "claim": ("claims", "claim_id", "claim_ids"),
+        "flag": ("flags", "flag_id", "flag_ids"),
+        "entity": ("entities", "key", "entity_ids"),
+        "evidence": ("evidence", "id", "evidence_file_ids"),
+    }[kind]
     path = VaultWriter.get_writer().root / case_id / folder
-    selected = state.get(kind + "_ids")
-    ids = set(selected) if selected is not None else None
+    selected = state.get(selection)
+    expected = set(selected) if selected is not None else None
+    loaded = {}
     for file in sorted(path.glob("*/*.md" if kind == "entity" else "*.md")):
-        if file.name.startswith(".") or (ids is not None and file.stem not in ids):
+        if file.name.startswith(".") or (expected is not None and file.stem not in expected):
             continue
-        try:
-            data, _ = parse_note(file.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as exc:
-            logger.warning("Cannot read %s: %s", file.name, exc)
+        data = read_review_note(file)
+        if (data.get("type") != kind or data.get("case_id", case_id) != case_id
+                or data.get("status") == "stale"):
             continue
-        if data.get("type") == kind and data.get("case_id", case_id) == case_id:
-            yield data
+        if expected is not None and (data.get(key) != file.stem or file.stem in loaded):
+            raise ReviewUnavailable
+        loaded[file.stem] = data
+    if expected is not None and expected != loaded.keys():
+        raise ReviewUnavailable
+    if kind == "flag" and loaded:
+        reviews = flag_reviews.load(case_id)
+        for flag_id, flag in loaded.items():
+            saved = reviews.get(flag_id)
+            review = flag_reviews.fields_for(flag, saved) if saved else {}
+            if any(flag.get(key) != value for key, value in review.items()):
+                flag_reviews.sync(case_id, flag_id)
+                flag.update(review)
+    return list(loaded.values())
+
+
+def published(case_id, run_id=None):
+    """Capture the verified report and note selection for one published run."""
+    with closing(get_connection()) as conn:
+        query = """
+            SELECT run_id, status, error_detail, result_json FROM analysis_runs
+            WHERE case_id=? AND status IN ('completed', 'partial') AND result_json IS NOT NULL
+        """
+        if run_id is None:
+            row = conn.execute(query + " ORDER BY started_at DESC, rowid DESC LIMIT 1", (case_id,)).fetchone()
+        else:
+            row = conn.execute(query + " AND run_id=?", (case_id, run_id)).fetchone()
+        if not row:
+            # A first run must not expose the incomplete projection in the vault.
+            if conn.execute("SELECT 1 FROM analysis_runs WHERE case_id=? LIMIT 1", (case_id,)).fetchone():
+                return None, {"claim_ids": [], "flag_ids": [], "entity_ids": [], "evidence_file_ids": []}
+            return None, {}
+    report = report_integrity.decode(row["result_json"], case_id, row["run_id"])
+    if row["status"] == "partial" and "analysis_status" not in report:
+        report["analysis_status"] = "partial"
+        report["unverified"] = [row["error_detail"]]
+        report["original_report_hash"] = report.pop("report_hash_sha256")
+        report["report_hash_sha256"] = report_integrity.digest(report)
+    return report, dict(report.get("global_case_state", {}), run_id=row["run_id"])
 
 
 def published_state(case_id):
-    with closing(get_connection()) as conn:
-        row = conn.execute("""
-            SELECT run_id, result_json FROM analysis_runs
-            WHERE case_id=? AND status IN ('completed', 'partial') AND result_json IS NOT NULL
-            ORDER BY started_at DESC, rowid DESC LIMIT 1
-        """, (case_id,)).fetchone()
-        if not row:
-            # Only vault-only cases may fall back to scanning every note. A failed
-            # or running first analysis has no published evidence projection yet.
-            if conn.execute("SELECT 1 FROM analysis_runs WHERE case_id=? LIMIT 1", (case_id,)).fetchone():
-                return {"claim_ids": [], "flag_ids": [], "entity_ids": []}
-            return {}
-    report = json.loads(row["result_json"])
-    state = report.get("global_case_state") or {}
-    if report.get("case_id") != case_id or state.get("case_id", case_id) != case_id \
-            or state.get("run_id", row["run_id"]) != row["run_id"]:
-        raise ValueError("Report does not belong to the selected case and run")
-    return state
+    return published(case_id)[1]
 
 
 def current_claims(claims, state):

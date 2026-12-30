@@ -1,5 +1,7 @@
 """Regression coverage for custody, report access and investigation recovery."""
 import asyncio
+import json
+from app.agents.report_integrity import digest
 import sqlite3
 from pathlib import Path
 
@@ -49,13 +51,18 @@ def test_audit_failure_rolls_back_removal(client, officer_headers, test_db, bulk
     assert not test_db.execute("SELECT 1 FROM events WHERE event_type='FILE_REMOVED'").fetchone()
 
 
+def stored_report(case):
+    report = {"case_id": case, "all_claims": []}
+    return json.dumps(dict(report, report_hash_sha256=digest(report)))
+
+
 def test_report_roles(client, officer_headers, test_db):
     case = client.get("/cases/active", headers=officer_headers).json()["case_id"]
     root = f"/cases/{case}"
     report = client.get(root + "/report", headers=officer_headers)
     assert report.status_code == 403
     test_db.execute("""INSERT INTO analysis_runs(run_id,case_id,status,started_at,started_by,result_json)
-                       VALUES ('r',?,'completed','now','user','{"case_id":"CASE-001"}')""", (case,))
+                       VALUES ('r',?,'completed','now','user',?)""", (case, stored_report(case)))
     for role in ("police", "forensic", "defence", "judge", "prosecutor", "admin"):
         test_db.execute("UPDATE users SET role=? WHERE username='officer_17'", (role,))
         allowed = role in ("judge", "prosecutor", "admin")
@@ -78,6 +85,7 @@ def test_upgrade_preserves_partial_run_and_child_rows(test_env):
         INSERT INTO extractions(run_id,file_id,source_ref,extracted_text,created_at)
           VALUES ('r','EV-0001','page','text','now');
     """)
+    conn.execute("UPDATE analysis_runs SET result_json=?", (stored_report("CASE-001"),))
     db.init_db()
     db.init_db()
     assert conn.execute("SELECT status FROM analysis_runs").fetchone()[0] == "partial"

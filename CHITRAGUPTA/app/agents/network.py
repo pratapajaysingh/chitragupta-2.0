@@ -8,20 +8,19 @@ Returns JSON compatible with standard graph visualization formats.
 
 from __future__ import annotations
 
-from .checkpoints import note_files
+from .snapshot import active_state, current_flags, notes
 
 import logging
 import re
 from collections import defaultdict
 from pathlib import Path
 
-from ..vault.writer import VaultWriter
-from ..vault.notes import parse_note
 from ..vault import naming
 from .entity_resolve import object_links, resolve_aliases, _words
 from .identity import resolve_identities
 from .findings import effective_verdict
-from .evidence_graph import UNKNOWN_SIGHTING, recover_context, display_type, dispute_overlay
+from .movement import MOVEMENT, PRESENCE, uncertain_assertion
+from .evidence_graph import unidentified_key, UNKNOWN_SIGHTING, recover_context, display_type, dispute_overlay
 
 logger = logging.getLogger(__name__)
 
@@ -34,13 +33,20 @@ def _entity_text(value: str) -> str:
 
 def _infer_relation(claim_text: str, left: str, right: str, entity_meta: dict) -> str:
     """Label a pair only when both mentions frame the same explicit action."""
-    for clause in re.split(r"[;!?।॥\n]|\.(?:\s|$)|\b(?:but|whereas|however|lekin|magar)\b|(?<!\S)(?:लेकिन|मगर)(?!\S)", claim_text or "", flags=re.I):
+    sentences = re.split(r"(?<=[!?।॥])\s*|[;\n]|\.(?:\s|$)", claim_text or "")
+    clauses = (
+        clause
+        for sentence in sentences
+        if not uncertain_assertion(sentence)
+        for clause in re.split(r"\b(?:but|whereas|however|lekin|magar)\b|(?<!\S)(?:लेकिन|मगर)(?!\S)", sentence, flags=re.I)
+    )
+    for clause in clauses:
         text = _entity_text(clause)
         if re.search(r"(?<!\S)(?:नहीं|नही|मत|बिना|शायद|संभव|सकता|सकती|होगी|होगा|होंगे|अगर|यदि|nahi|nahin|nhi|mat|shayad|bina|sakta|sakti|hoga|hogi|agar|yadi)(?!\S)", text):
             continue
         # Keep negative possession separate from a preceding affirmative movement.
         text = re.split(r"\b(?:carrying no|without)\b", text)[0]
-        if re.search(r"\b(?:not|never|denied|unable to|didn t|hasn t|isn t|wasn t|can t|should|unsure|scheduled?|schedules|planned|allegedly|may|might|could|cannot|possibly|no|if|whether|would|couldn t)\b", text):
+        if re.search(r"\b(?:not|never|deny|denies|denied|unable to|didn t|hasn t|isn t|wasn t|can t|should|unsure|scheduled?|schedules|planned|allegedly|may|might|could|cannot|possibly|no|if|whether|would|couldn t)\b", text):
             continue
         relation = _clause_relation(text, left, right, entity_meta)
         if relation != "mentioned_together":
@@ -110,10 +116,10 @@ def _clause_relation(text, left, right, entity_meta):
         if re.search(subject + r"(?:came|come|walked|walk|stepped) out of (?:the )?(?:\w+ ){1,4}carrying " + obj, text):
             return "reported_carrying"
     if (human or display_type(entity_meta[left]) == "vehicle") and entity_meta[right].get("type") == "place":
-        if re.search(subject + r"(?:enter|entered|exit|exited|leave|left|pass|passed|walked into|went into|came out of|come out of|departed from|arrived at|walk past|walked past) " + obj, text):
+        if re.search(subject + MOVEMENT + " " + obj, text):
             return "movement"
     if entity_meta[left].get("type") == "person" and entity_meta[right].get("type") == "place":
-        if re.search(r"\b" + actor + r" (?:remained|stayed) (?:inside|in|at) (?:the )?" + target + r"\b", text):
+        if re.search(r"\b" + actor + rf" (?!was ){PRESENCE} (?:the )?" + target + r"\b", text):
             return "reported_presence"
     for action, kind in ((r"(?:in|wearing) (?:a |an |the )?", "wearing"),
                          (r"(?:near|beside) (?:the )?", "near"),
@@ -121,11 +127,8 @@ def _clause_relation(text, left, right, entity_meta):
                          (r"(?:is|was) located (?:in|inside) (?:the )?", "located_in"),
                          (r"(?:was |is )?assigned to (?:\w+ )?", "assigned_to"),
                          (r"(?:was |is |remained )?(?:visible |stored |kept )?(?:on|in|inside|at) (?:the )?", "located_at"),
-                         (r"(?:entered|exited|left|passed) (?:the )?", "movement"),
                          (r"(?:saw|observed|watched) ", "observed")):
         if kind == "wearing" and (entity_meta[left].get("type") not in ("person", "unknown_person") or display_type(entity_meta[right]) != "clothing"):
-            continue
-        if kind == "movement" and entity_meta[right].get("type") != "place":
             continue
         if kind == "observed" and entity_meta[left].get("type") != "person":
             continue
@@ -159,46 +162,11 @@ def _clause_relation(text, left, right, entity_meta):
     return "mentioned_together"
 
 
-def _load_vault_data(case_id: str) -> tuple[list[dict], list[dict]]:
+def _load_vault_data(case_id: str, state=None) -> tuple[list[dict], list[dict]]:
     """Load all claims and entity notes from the vault for a case."""
-    writer = VaultWriter.get_writer()
-    case_path = writer.root / case_id
-
-    claims: list[dict] = []
-    entities: list[dict] = []
-
-    # Load claims
-    claims_dir = case_path / "claims"
-    if claims_dir.exists():
-        for md_file in note_files(claims_dir, case_id, "claim"):
-            if md_file.name.startswith("."):
-                continue
-            try:
-                text = md_file.read_text(encoding="utf-8")
-                fm, _ = parse_note(text)
-                if fm.get("type") == "claim" and fm.get("status") != "stale":
-                    claims.append(fm)
-            except Exception:
-                logger.exception("Unreadable case note %s", md_file.name)
-                raise
-
-    # Load entities
-    entities_dir = case_path / "entities"
-    if entities_dir.exists():
-        for subdir in entities_dir.iterdir():
-            if not subdir.is_dir():
-                continue
-            for md_file in sorted(subdir.glob("*.md")):
-                if md_file.name.startswith("."):
-                    continue
-                try:
-                    text = md_file.read_text(encoding="utf-8")
-                    fm, _ = parse_note(text)
-                    if fm.get("type") == "entity":
-                        entities.append(fm)
-                except Exception:
-                    logger.exception("Unreadable entity %s", md_file.name)
-                    raise
+    state = active_state(case_id) if state is None else state
+    claims = notes(case_id, "claim", state)
+    entities = notes(case_id, "entity", state)
 
     _restore_mentions(claims, entities)
     # Entity notes accumulate across historical runs. Only entities supported by
@@ -359,7 +327,7 @@ def _restore_mentions(claims, entities):
             if not claim.get("claim_id"):
                 continue
             keys = [k for k in keys if role_labels.get(k) != role]
-            key = f"UNIDENTIFIED-{claim['claim_id']}-{role}"
+            key = unidentified_key(claim["claim_id"], role)
             if key not in role_labels:
                 name = f"Unidentified {role} · {claim['claim_id']}"
                 entities.append(dict(key=key, name=name, entity_type="unknown_person", unidentified_role=role, claims=[], evidence=[]))
@@ -370,13 +338,7 @@ def _restore_mentions(claims, entities):
 
 
 def _load_flags(case_id: str) -> list[dict]:
-    flags = []
-    for path in note_files(VaultWriter.get_writer().root / case_id / "flags", case_id, "flag"):
-        try:
-            flags.append(parse_note(path.read_text(encoding="utf-8"))[0])
-        except Exception as exc:
-            logger.warning("Could not read flag %s: %s", path.name, exc)
-    return flags
+    return notes(case_id, "flag")
 
 
 def _raw_entity_meta(entities: list[dict]) -> tuple[dict, dict, dict]:
@@ -529,7 +491,8 @@ def _build_graph(claims: list[dict], entities: list[dict],
             if claim.get("source_file_id"):
                 evidence_sets[key].add(claim["source_file_id"])
             for alias in entity_meta[key].get("aliases", []):
-                if not re.search(r"\b" + re.escape(entity_meta[key]["label"]) + r"\b", wording):
+                if not re.search(r"(?<![\w\u0900-\u0963])" + re.escape(entity_meta[key]["label"])
+                                 + r"(?![\w\u0900-\u0963])", wording, re.I):
                     wording = re.sub(r"\b" + re.escape(alias) + r"\b", lambda _: entity_meta[key]["label"], wording)
         # Add edges for all pairs
         for i, e1 in enumerate(claim_entities):
@@ -790,7 +753,7 @@ def _lead_suggestion(node_id: str, meta: dict, claims: list[dict], flags: list[d
     return " ".join(parts + ["Next: " + action])
 
 
-async def run_network_analysis(case_id: str) -> dict:
+async def run_network_analysis(case_id: str, state=None) -> dict:
     """
     Build the entity network graph for a case.
 
@@ -802,7 +765,8 @@ async def run_network_analysis(case_id: str) -> dict:
       - investigation_leads: list of lead suggestions
       - summary: overall summary stats
     """
-    claims, entities = _load_vault_data(case_id)
+    state = active_state(case_id) if state is None else state
+    claims, entities = _load_vault_data(case_id, state)
 
     entity_meta, edges, aliases = _build_graph(claims, entities, _load_identity_decisions(case_id))
     events = _build_events(claims, entity_meta, aliases)
@@ -810,8 +774,7 @@ async def run_network_analysis(case_id: str) -> dict:
     suspiciousness = _compute_suspiciousness(entity_meta, degree, edges)
     clusters = _find_clusters(entity_meta, edges)
     canonical = [dict(c, entities=[aliases.get(e, e) for e in c.get("entities") or []]) for c in claims]
-    from .snapshot import current_flags
-    flags = current_flags(_load_flags(case_id), claims, {})
+    flags = current_flags(notes(case_id, "flag", state), claims, state)
     for meta in entity_meta.values():
         meta["type"] = display_type(meta)
     leads = _generate_leads(entity_meta, suspiciousness, degree, claims=canonical, flags=flags)
@@ -833,6 +796,7 @@ async def run_network_analysis(case_id: str) -> dict:
 
     return {
         "case_id": case_id,
+        "run_id": state.get("run_id"),
         "nodes": nodes,
         "edges": edges,
         "identity_review": {

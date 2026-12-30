@@ -49,7 +49,7 @@ async def identity_questions(
 ) -> dict:
     """Identity checks still waiting for an answer (pending first, then skipped)."""
     _require_case(conn, case_id)
-    meta, claims, dropped = identity_inputs(case_id)
+    meta, claims, dropped = await asyncio.to_thread(identity_inputs, case_id)
     task = _reviews.get(case_id)
     if task is None:
         task = asyncio.create_task(_review(case_id, meta, claims, dropped))

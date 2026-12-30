@@ -28,3 +28,22 @@ def parse_note(text):
     if not isinstance(fm, dict):
         raise NoteParseError("frontmatter must be a dictionary")
     return fm, body
+
+
+class ReviewUnavailable(Exception):
+    """A review cannot safely proceed without this note."""
+
+
+def read_review_note(path):
+    """Reopen after brief sharing violations during vault synchronization."""
+    import time
+
+    for delay in (0.025, 0.075, None):
+        try:
+            return parse_note(path.read_text(encoding="utf-8"))[0]
+        except PermissionError as exc:
+            if delay is None:
+                raise ReviewUnavailable from exc
+            time.sleep(delay)
+        except (OSError, ValueError) as exc:
+            raise ReviewUnavailable from exc

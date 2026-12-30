@@ -167,9 +167,13 @@ def test_flags_and_review_flow(client):
     data = res.json()
     assert "flags" in data
 
+    from app.vault.writer import VaultWriter
+    writer = VaultWriter.get_writer()
+    writer.save(writer.root / "CASE-001/flags/FLAG-0001.md",
+                dict(type="flag", case_id="CASE-001", flag_id="FLAG-0001", description="Synthetic discrepancy"))
     # Submit review
     review_res = client.post(
-        "/cases/CASE-001/flags/FLAG-001/review",
+        "/cases/CASE-001/flags/FLAG-0001/review",
         json={"decision": "Confirmed", "comment": "Verified against ATM surveillance log."},
         headers=headers,
     )

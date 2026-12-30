@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 
-const svg = { style: {}, setAttribute() {}, querySelectorAll() { return []; } };
+const svg = { style: {}, setAttribute() {}, replaceChildren() {}, querySelectorAll() { return []; } };
 const focus = { replaceChildren() {}, add() {} };
 const toggle = { checked: true };
 const elements = {
@@ -19,7 +19,7 @@ global.sessionStorage = { getItem: () => randomUUID() };
 global.Option = class {};
 require('../app/static/bridge.js');
 
-for (const count of [5, 27]) {
+for (const count of [5, 27, 50, 100, 250]) {
     test('Graph filters preserve the underlying links for ' + count + ' nodes', async () => {
         const nodes = Array.from({ length: count }, (_, i) => ({
             id: randomUUID(), label: randomUUID(), type: i % 2 ? 'person' : 'place', cluster: 0,
@@ -36,12 +36,11 @@ for (const count of [5, 27]) {
         assert.match(svg.innerHTML, /#3b8cff/);
         assert.ok(svg.innerHTML.includes(edges[0].claims[0]));
         toggle.checked = false;
-        assert.equal(window.graphLinkVisible(0, 1, 'co_occurrence'), false);
-        assert.equal(window.graphLinkVisible(0, 1, 'explicit_relation'), true);
+        toggle.onchange();
+        assert.equal(window._currentGraphEdges.length, 1);
+        assert.equal(svg.innerHTML.match(/<path /g).length, 1);
         toggle.checked = true;
-        focus.value = nodes[2].id;
-        assert.equal(window.graphLinkVisible(0, 1, 'explicit_relation'), false);
-        assert.equal(window.graphLinkVisible(0, 2, 'co_occurrence'), true);
+        toggle.onchange();
         assert.equal(window._currentGraphEdges.length, count - 1);
     });
 }
@@ -111,4 +110,20 @@ test('Visible groups and zoom follow the evidence filters without losing nodes',
     group.value = '';
     group.onchange();
     assert.equal(window._currentGraphNodes.length,4);
+});
+
+test('Saving a flag review refreshes the persisted case projections', async () => {
+    elements['comment-0'] = {value: 'Checked the source'};
+    window._currentFlags = [{flag_id: 'FLAG-0001'}];
+    const routes = [];
+    global.fetch = async (url) => {
+        const path = new URL(url).pathname;
+        routes.push(path.split('/').slice(3).join('/'));
+        return {ok:true, json:async()=> path.endsWith('/graph') ? {nodes:[],edges:[]} : {}};
+    };
+    await window.resolveFlag(0, 'Confirmed');
+    assert.ok(routes.includes('flags/FLAG-0001/review'));
+    for (const view of ['flags','audit','timeline','graph']) {
+        assert.ok(routes.includes(view), view + ' should refresh');
+    }
 });

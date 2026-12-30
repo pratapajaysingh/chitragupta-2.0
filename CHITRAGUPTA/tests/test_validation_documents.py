@@ -125,7 +125,7 @@ def test_too_many_requests(monkeypatch):
         pass
     client=SimpleNamespace(close=close,with_options=lambda **kwargs:client,
                            chat=SimpleNamespace(completions=SimpleNamespace(create=fail)))
-    monkeypatch.setattr(llm,"_get_client",lambda:client)
+    monkeypatch.setattr(llm,"_get_client",lambda settings:client)
     monkeypatch.setattr(llm,"get_settings",lambda:SimpleNamespace(llm_model="test",llm_base_url="offline",llm_timeout_seconds=120))
     monkeypatch.setattr(llm,"time",SimpleNamespace(monotonic=lambda:clock[0]))
     monkeypatch.setattr(llm,"asyncio",SimpleNamespace(sleep=sleep,wait_for=asyncio.wait_for))

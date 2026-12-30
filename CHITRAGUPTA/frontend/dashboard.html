@@ -122,7 +122,9 @@
         @media (max-width: 900px) {
             .app-container { grid-template-columns: 210px minmax(0, 1fr); }
             #dashboard-app-container > main { padding: 22px 18px 36px; }
-            .graph { grid-template-columns: 1fr; }
+            .graph { grid-template-columns: minmax(0, 1fr); }
+            #v-gr select { max-width: min(75vw, 18rem); }
+            #graph-side-panel { overflow-wrap: anywhere; }
         }
 
         @media (max-width: 700px) {
@@ -296,7 +298,7 @@
                     </div>
                 </div>
                 <div class="card mt-3" id="entity-clarifications"><h3 class="text-sm font-bold text-white">Identity check</h3><p class="text-xs text-slate-400">Loading identity questions…</p></div>
-                <div class="flex items-center space-x-4 mt-3 text-xs text-slate-400">
+                <div class="flex flex-wrap items-center gap-3 mt-3 text-xs text-slate-400">
                     <span class="flex items-center gap-1.5"><i class="w-2.5 h-2.5 rounded-none bg-[#3b8cff] inline-block"></i> Person</span>
                     <span class="flex items-center gap-1.5"><i class="w-2.5 h-2.5 rounded-none bg-[#27e08a] inline-block"></i> Account</span>
                     <span class="flex items-center gap-1.5"><i class="w-2.5 h-2.5 rounded-none bg-[#9b7bff] inline-block"></i> Phone/Device</span><span style="color:#c084fc">Objects &amp; IDs</span><span style="color:#fb923c">Unidentified person</span><span style="color:#22d3ee">Event</span><span style="color:#fb7185">Claim</span>
@@ -325,14 +327,14 @@
 
             <!-- View 6: Report -->
             <section class="view-content" id="v-rp">
-                <h1 class="text-2xl font-black mb-1">Court-Ready Report</h1>
-                <p class="text-xs text-slate-400 mb-4">Compiles hash chain ledgers, verified timeline claims, and decision records into PDF format.</p>
+                <h1 class="text-2xl font-black mb-1">Investigation Report</h1>
+                <p class="text-xs text-slate-400 mb-4">Review the evidence inventory, timeline and findings. Download text or use Print to save a PDF.</p>
                 <div class="flex items-center space-x-3">
                     <button class="btn-custom g text-xs" onclick="generateReportPDF()">
                         <i data-lucide="file-check-2" class="w-4 h-4"></i>
                         <span>Generate Court Report</span>
                     </button>
-                    <span id="report-status-msg" class="text-xs font-mono text-emerald-400"></span>
+                    <span id="report-status-msg" role="status" class="text-xs font-mono text-emerald-400"></span>
                 </div>
             </section>
         </main>
@@ -359,7 +361,7 @@
             <ul class="text-xs text-slate-700 space-y-1 list-disc pl-4"><li>Report not generated yet.</li></ul>
         </div>
         <div class="flex items-center space-x-2 mt-4">
-            <button class="btn-custom g text-xs" onclick="showToast('PDF downloaded successfully!', 'success'); document.getElementById('report-dialog').close();">Download PDF</button>
+            <button class="btn-custom g text-xs">Download text (.txt)</button>
             <button class="btn-custom o text-xs" onclick="document.getElementById('report-dialog').close()">Close</button>
         </div>
     </dialog>
@@ -669,7 +671,7 @@
 
         function renderNetworkGraph() {
             const svg = document.getElementById('network-svg');
-            if (window.graphLinkVisible && svg.querySelector('.node')) return;
+            if (window.loadGraph && svg.querySelector('.node')) return;
             const linesHTML = edges.map(e =>
                 `<line x1="${nodes[e.source][1]}" y1="${nodes[e.source][2]}" x2="${nodes[e.target][1]}" y2="${nodes[e.target][2]}"
                       stroke="${e.conflict ? '#ff4d5e' : '#1a2d4a'}" stroke-width="${e.conflict ? 3 : 2}" stroke-opacity="${e.level === 'co_occurrence' ? 0.35 : 0.9}" ${e.conflict || e.level === 'co_occurrence' ? 'stroke-dasharray="6 4"' : ''}><title>${window.graphText(e.label || 'co-occurrence')}</title></line>`
@@ -729,8 +731,6 @@
                         return point;
                     }),
                     links: edges.map(edge => ({...edge}))
-                        .filter(link => !window.graphLinkVisible || window.graphLinkVisible(
-                            link.source, link.target, link.conflict ? 'conflict' : link.level))
                 };
                 const lanes = new Map();
                 for (const link of data.links) {
@@ -827,7 +827,7 @@
         window.renderNetworkGraph = renderNetworkGraph;
 
         window.addEventListener('resize', () => {
-            if (graph3D && window.graphMode === '3d') graph3D.width(document.getElementById('network-3d').clientWidth);
+            if (graph3D && window.graphMode === '3d' && document.getElementById('network-3d').clientWidth) render3DGraph();
         });
 
         // ── Graph data from LIVE backend ─────────────────────────────────────────

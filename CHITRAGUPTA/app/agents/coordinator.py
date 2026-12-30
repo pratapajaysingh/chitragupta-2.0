@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-import hashlib
+from . import snapshot
 import logging
 import uuid
 import os
@@ -421,39 +421,5 @@ def get_analysis_status(case_id: str, run_id: str | None = None) -> dict | None:
 
 
 def get_analysis_result(case_id: str, run_id: str | None = None) -> dict | None:
-    """
-    Return the result JSON of a completed or partial run.
-
-    Returns None if the run doesn't exist or hasn't completed.
-    """
-    conn = get_connection()
-    try:
-        if run_id:
-            row = conn.execute(
-                "SELECT status, error_detail, result_json FROM analysis_runs WHERE run_id = ? AND case_id = ?",
-                (run_id, case_id),
-            ).fetchone()
-        else:
-            row = conn.execute(
-                """
-                SELECT status, error_detail, result_json FROM analysis_runs
-                WHERE case_id = ? AND result_json IS NOT NULL AND status IN ('completed','partial')
-                ORDER BY started_at DESC LIMIT 1
-                """,
-                (case_id,),
-            ).fetchone()
-
-        if not row or not row["result_json"]:
-            return None
-
-        report = json.loads(row["result_json"])
-        if row["status"] == "partial" and "analysis_status" not in report:
-            # Legacy partial reports predate the explicit warning in the hashed payload.
-            report["analysis_status"] = "partial"
-            report["unverified"] = [row["error_detail"]]
-            report["original_report_hash"] = report.pop("report_hash_sha256", None)
-            body = json.dumps(report, sort_keys=True, ensure_ascii=False)
-            report["report_hash_sha256"] = hashlib.sha256(body.encode()).hexdigest()
-        return report
-    finally:
-        conn.close()
+    """Return the verified result for a completed or partial run."""
+    return snapshot.published(case_id, run_id)[0]

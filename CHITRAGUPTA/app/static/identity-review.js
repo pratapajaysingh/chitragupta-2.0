@@ -91,6 +91,12 @@
         return box;
     }
 
+    window.clearIdentityReview = function () {
+        ++ticket;
+        dialog?.remove();
+        document.getElementById('entity-clarifications')?.replaceChildren();
+    };
+
     window.loadIdentityQuestions = async function (caseId) {
         const panel = document.getElementById('entity-clarifications');
         if (!panel || !caseId) return;
@@ -115,7 +121,9 @@
                 }
                 document.body.append(dialog);
                 dialog.showModal();
-                dialog.oncancel = event => event.preventDefault();
+                dialog.oncancel = () => {
+                    if (mine === ticket) panel.replaceChildren(card(caseId, pending[0]));
+                };
                 panel.replaceChildren(el('p', 'text-sm text-amber-300', 'Waiting for identity decisions'));
                 return false;
             }
@@ -126,9 +134,13 @@
             panel.replaceChildren(head, ...body);
             return true;
         } catch (err) {
-            if (mine === ticket) panel.replaceChildren(
+            if (mine !== ticket) return;
+            const retry = el('button', 'text-sm text-blue-300', 'Retry review');
+            retry.onclick = () => window.refreshNetworkGraph
+                ? window.refreshNetworkGraph() : window.loadIdentityQuestions(caseId);
+            panel.replaceChildren(
                 el('h3', 'text-sm font-bold text-white mb-2', 'Identity check'),
-                el('p', 'text-xs text-red-300', 'Could not load identity questions: ' + err.message));
+                el('p', 'text-xs text-red-300', 'Could not load identity questions: ' + err.message), retry);
         }
     };
 })();

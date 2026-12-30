@@ -3,9 +3,43 @@
 from __future__ import annotations
 
 import re
+from datetime import date
 
 _CLOCK = re.compile(r"\b(?:[01]?\d|2[0-3]):[0-5]\d\b")
 _SCHEDULED = re.compile(r"\b(?:schedul\w*|planned|due|expected)\b", re.I)
+
+
+_DATE = r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)"
+_DATE_BEFORE = re.compile(
+    rf"(?P<date>{_DATE})(?:T|\s+(?:at\s+)?(?:(?:about|around|approximately)\s+)?)$",
+    re.IGNORECASE,
+)
+_DATE_AFTER = re.compile(rf"^\s+(?:on\s+)?(?P<date>{_DATE})", re.IGNORECASE)
+_CLOCK_VALUE = (
+    r"(?<!\d)(?P<clock>(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:[.,]\d+)?)?)"
+    r"(?![\d:])(?P<zone>Z|[+-]\d{2}:?\d{2})?"
+)
+_PDF_CLOCK = re.compile(_CLOCK_VALUE)
+
+
+def _clock_value(text, clock):
+    before = _DATE_BEFORE.search(text[:clock.start()])
+    after = _DATE_AFTER.match(text[clock.end():])
+    dates = {match["date"] for match in (before, after) if match is not None}
+    if len(dates) != 1:
+        return clock.group()
+    try:
+        day = date.fromisoformat(dates.pop())
+    except ValueError:
+        return clock.group()
+    hour, _, rest = clock["clock"].partition(":")
+    return f"{day.isoformat()}T{int(hour):02d}:{rest}{clock['zone'] or ''}"
+
+
+def source_time(text):
+    """Return the first literal source clock, preserving a locally attached date."""
+    clock = _PDF_CLOCK.search(text)
+    return _clock_value(text, clock) if clock else None
 
 
 def speaker_of(source_ref: str | None) -> str:
@@ -25,14 +59,17 @@ def expand_events(claim: dict) -> list[dict]:
     base = {"speaker": speaker_of(claim.get("source_ref")), "text": text,
             "source_ref": claim.get("source_ref")}
     # A full date-time already names its own instant; do not replace it.
-    if not clocks or not _CLOCK.fullmatch(str(when)):
+    pdf = str(claim.get("source_ref") or "").startswith("page ")
+    if pdf:
+        clocks = list(_PDF_CLOCK.finditer(text))
+    if not clocks or (not pdf and not _CLOCK.fullmatch(str(when))):
         return [dict(base, when=when, event_status="recorded", part="")]
     events, previous_end = [], 0
     for number, clock in enumerate(clocks, start=1):
         lead = text[previous_end:clock.start()]
         previous_end = clock.end()
         events.append(dict(
-            base, when=clock.group(),
+            base, when=_clock_value(text, clock) if pdf else clock.group(),
             event_status="scheduled" if _SCHEDULED.search(lead) else "recorded",
             part=f"{number} of {len(clocks)}" if len(clocks) > 1 else "",
         ))
@@ -40,8 +77,15 @@ def expand_events(claim: dict) -> list[dict]:
 
 
 def approximate(event: dict) -> bool:
-    return bool(re.search(r"\b(?:about|approximately|around|roughly|circa|lagbhag|kareeb|करीब|लगभग|approx\.?)\s+" +
-                          re.escape(str(event.get("when"))) + r"\b", event["text"], re.I))
+    clock = re.search(r"(?:[01]?\d|2[0-3]):[0-5]\d", str(event.get("when")))
+    if not clock:
+        return False
+    hour, minute = clock.group().split(":")
+    source_clock = f"{int(hour)}:{minute}"
+    if int(hour) < 10:
+        source_clock = "0?" + source_clock
+    return bool(re.search(r"\b(?:about|approximately|around|roughly|circa|lagbhag|kareeb|करीब|लगभग|approx\.?)\s+"
+                          + source_clock + r"\b", event["text"], re.I))
 
 
 def event_label(event: dict) -> str:

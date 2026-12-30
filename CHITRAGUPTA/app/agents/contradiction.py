@@ -7,7 +7,6 @@ pairs of claims that contradict each other. Writes FlagInput objects to the vaul
 
 from __future__ import annotations
 
-from .checkpoints import note_files
 
 import os
 from . import checkpoints
@@ -18,6 +17,8 @@ import itertools
 import hashlib
 from .media_review import compare_written_claim
 from .compat import compatible_reason, location_hierarchy
+from .movement import DEPARTURE, PRESENCE, uncertain_assertion
+from .timeline import source_time
 from .entity_resolve import person_aliases
 from .identity import apply_person_decisions
 from .network import _load_identity_decisions as load_identity_decisions
@@ -30,7 +31,6 @@ from pathlib import Path
 
 from ..config import get_settings
 from ..vault.writer import VaultWriter, FlagInput, EntityRef
-from ..vault.notes import parse_note
 
 logger = logging.getLogger(__name__)
 
@@ -83,31 +83,10 @@ def _parse_amount(text: str) -> float | None:
     return values.pop() if len(values) == 1 else None
 
 
-def _load_claims(case_id: str, alias_map=None) -> list[dict]:
+def _load_claims(case_id: str, alias_map=None, *, state=None) -> list[dict]:
     """Load all active claim frontmatters from the vault."""
-    writer = VaultWriter.get_writer()
-    case_path = writer.root / case_id
-    claims_dir = case_path / "claims"
-
-    if not claims_dir.exists():
-        return []
-
-    claims = []
-    for md_file in note_files(claims_dir, case_id, "claim"):
-        if md_file.name.startswith("."):
-            continue
-        try:
-            text = md_file.read_text(encoding="utf-8")
-            fm, _ = parse_note(text)
-            if fm.get("type") == "claim" and fm.get("status") != "stale":
-                claims.append(fm)
-        except Exception as exc:
-            logger.exception("Could not read claim %s", md_file.name)
-            raise
-
-    from .network import _restore_mentions, _load_vault_data, _build_graph
-    _, entities = _load_vault_data(case_id)
-    _restore_mentions(claims, entities)
+    from .network import _load_vault_data, _build_graph
+    claims, entities = _load_vault_data(case_id, state)
     nodes, _, aliases = _build_graph(claims, entities, load_identity_decisions(case_id))
     if alias_map is not None:
         alias_map.update(aliases)
@@ -207,7 +186,7 @@ def _detect_conflicts(claims: list[dict], max_travel_minutes: int) -> list[dict]
         if len(pair_key) < 2 or pair_key in seen_pairs:
             continue
 
-        if any(_planned(c) for c in (ca, cb)) or compatible_reason(ca, cb, hierarchy):
+        if any(_planned(c) or uncertain_assertion(c["text"]) for c in (ca, cb)) or compatible_reason(ca, cb, hierarchy):
             continue
         found = (_check_departure_conflict(ca, cb) or _check_possession_conflict(ca, cb)
                  or _opposite_action(ca, cb) or _opposite_state(ca, cb))
@@ -253,8 +232,8 @@ def _detect_conflicts(claims: list[dict], max_travel_minutes: int) -> list[dict]
     return conflicts
 
 
-def _departure_assertions(claim: dict, person_key: str) -> dict[str, set[str]]:
-    """Extract explicit positive/negative departure times for one named person."""
+def _departure_assertions(claim: dict, person_key: str) -> dict[str, set[tuple[str, str]]]:
+    """Extract departure times and literal place scopes for one named person."""
     text = str(claim.get("text") or "").lower()
     name = person_key.removeprefix("PERSON-").replace("-", " ")
     ref = str(claim.get("source_ref") or "").lower()
@@ -281,22 +260,67 @@ def _departure_assertions(claim: dict, person_key: str) -> dict[str, set[str]]:
                 clocks = _CLOCKS.findall(clause[:match.start()])
             if len(clocks) == 1:
                 hour, minute = clocks[0]
-                result["no" if match["neg"] else "yes"].add(f"{int(hour):02d}:{minute}")
+                clock = f"{int(hour):02d}:{minute}"
+                place = re.split(r"\b(?:at|on)\s+(?:(?:around|about|approximately)\s+)?\d|"
+                                 r"\b(?:around|about|approximately)\s+\d", tail, maxsplit=1)[0].strip()
+                place = re.sub(r"^(?:from\s+)?(?:the\s+)?", "", place)
+                result["no" if match["neg"] else "yes"].add((clock, place))
     return result
+
+
+_EXPLICIT_CLOCK_ZONE = re.compile(
+    r"(?<!\d)\d{1,2}:\d{2}(?::\d{2})?(?:\s*(Z|[+-]\d{2}:?\d{2})|\s+([A-Z]{2,4}))\b"
+)
+
+
+def _different_clock_scope(a, b):
+    texts = [c["text"] for c in (a, b)]
+    times = [_parse_iso(source_time(text)) for text in texts]
+    if all(t is not None and t.tzinfo is not None for t in times):
+        return times[0] != times[1]
+    zones = []
+    for text in texts:
+        match = _EXPLICIT_CLOCK_ZONE.search(text)
+        zone = (match[1] or match[2]).replace(":", "") if match else None
+        zones.append({"Z": "UTC", "GMT": "UTC", "+0000": "UTC"}.get(zone, zone))
+    return any(zones) and zones[0] != zones[1]
+
+
+def _located_assertion(text, name, action):
+    match = re.fullmatch(
+        rf"{name} (?:{action}) (?:the )?([\w -]+?) at ([01]?\d|2[0-3]):([0-5]\d)[.!]?",
+        text.strip(), re.I)
+    if match:
+        return (" ".join(match[1].casefold().split()), f"{int(match[2]):02d}:{match[3]}")
+    return None
 
 
 def _check_departure_conflict(ca: dict, cb: dict) -> dict | None:
     """Flag opposing explicit departure claims for the same named person/time."""
+    if any(uncertain_assertion(c["text"]) for c in (ca, cb)) or _different_clock_scope(ca, cb):
+        return None
     shared_people = [e for e in _shared_entities(ca, cb) if e.startswith("PERSON-")]
     for person in shared_people:
         if person in {"PERSON-person", "PERSON-unknown-person"}:
             continue
+        dates = [re.findall(r"\b[0-9]{4}-[0-9]{2}-[0-9]{2}\b", c["text"]) for c in (ca, cb)]
+        if all(dates) and dates[0] != dates[1]:
+            continue
+        # A transition within a reported minute is possible. Keep it pending.
+        name = re.escape(person.removeprefix("PERSON-").replace("-", " "))
+        for departure, presence in ((ca, cb), (cb, ca)):
+            a = _located_assertion(departure["text"], name, DEPARTURE)
+            b = _located_assertion(presence["text"], name, PRESENCE)
+            if a is not None and a == b:
+                return {"conflict_type": "needs_verification", "description":
+                        f"Check departure and presence in the same minute ({a[1]}). A transition is possible.",
+                        "entities": [person]}
         a = _departure_assertions(ca, person)
         b = _departure_assertions(cb, person)
         overlap = (a["yes"] & b["no"]) | (a["no"] & b["yes"])
         if overlap:
             return {"conflict_type": "departure", "description":
-                    f"Opposing departure statements for {person} at {', '.join(sorted(overlap))}.",
+                    f"Opposing departure statements for {person} at {', '.join(sorted({time for time, _ in overlap}))}.",
                     "entities": [person]}
     return None
 
@@ -670,9 +694,8 @@ async def _compare_batches(pairs, state):
         # Retain source scope and canonical identities in the checkpoint.
         def fingerprint(c):
             local = str(c.get("claim_id") or "")
-            keys = sorted(k.removesuffix(local) if k in {
-                "EVENT-" + local, "UNIDENTIFIED-" + local, "OBSERVED-" + local} else k
-                for k in c.get("entities") or [])
+            from .evidence_graph import comparison_entity
+            keys = sorted(comparison_entity(k, local) for k in c.get("entities") or [])
             return [c.get(k) for k in ("source_file_id", "source_ref", "text", "when")] + [keys]
         return journal.key("comparison-v2", [fingerprint(c) for c in pair])
 
@@ -820,7 +843,7 @@ async def run_contradiction_check(case_id: str, run_id: str, case_state=None) ->
     def candidates():
         for ca, cb in itertools.combinations(written, 2):
             pair = frozenset((ca["claim_id"], cb["claim_id"]))
-            if pair in compared or _planned(ca) or _planned(cb):
+            if pair in compared or any(_planned(c) or uncertain_assertion(c["text"]) for c in (ca, cb)):
                 continue
             if not any(e.startswith(("PERSON-", "ACC-", "PHONE-", "DEVICE-")) for e in _shared_entities(ca, cb)):
                 continue

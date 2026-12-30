@@ -71,6 +71,11 @@ def dispute_overlay(events, flags, meta):
     """Keep testimony nodes separate from entity counts and centrality."""
     by_id = {e["id"]: e for e in events}
     nodes, edges = {}, []
+
+    def quote(cid):
+        return dict(claim_id=cid, **{field: by_id[cid].get(field)
+                                    for field in ("text", "source_file_id", "source_ref", "when")})
+
     for flag in flags:
         a, b = flag.get("claim_a"), flag.get("claim_b")
         if a == b or a not in by_id or b not in by_id:
@@ -89,10 +94,26 @@ def dispute_overlay(events, flags, meta):
                 author = speaker and speaker in [meta[key]["label"], *meta[key].get("aliases", [])]
                 edges.append(dict(source=key if author else nodes[cid]["id"],
                                   target=nodes[cid]["id"] if author else key, directed=True,
-                                  relation="stated" if author else "mentions", claims=[cid],
+                                  relation="stated" if author else "mentions", claims=[cid], quotes=[quote(cid)],
                                   evidence_level="explicit_relation"))
         conflict = verdict == "survived"
-        edges.append(dict(source=nodes[a]["id"], target=nodes[b]["id"], claims=[a, b],
+        edges.append(dict(source=nodes[a]["id"], target=nodes[b]["id"], claims=[a, b], quotes=[quote(a), quote(b)],
                           conflict=conflict, relation="contradicts" if conflict else "needs verification",
                           evidence_level="conflict" if conflict else "uncertain"))
     return dict(nodes=list(nodes.values()), edges=edges)
+
+
+def unidentified_key(claim_id, role):
+    return f"UNIDENTIFIED-{claim_id}-{role}"
+
+
+def comparison_entity(key, claim_id):
+    """Drop only this claim's generated ID, retaining any unidentified role."""
+    if claim_id:
+        prefix = unidentified_key(claim_id, "")
+        if key.startswith(prefix):
+            return "UNIDENTIFIED-" + key[len(prefix):]
+        for kind in ("EVENT-", "OBSERVED-", "UNIDENTIFIED-"):
+            if key == kind + claim_id:
+                return kind
+    return key

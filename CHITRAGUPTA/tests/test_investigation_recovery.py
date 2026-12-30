@@ -29,7 +29,7 @@ def test_provider_outage_and_fallback(monkeypatch):
 
     client = SimpleNamespace(close=close, with_options=lambda **kw: client,
                              chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
-    monkeypatch.setattr(llm, "_get_client", lambda: client)
+    monkeypatch.setattr(llm, "_get_client", lambda settings: client)
     monkeypatch.setattr(llm, "get_settings", lambda: SimpleNamespace(
         llm_model="primary", llm_base_url="offline", llm_timeout_seconds=1))
     monkeypatch.setattr(llm, "_next_call", 0)
@@ -161,7 +161,7 @@ def test_both_models_down_then_recover(monkeypatch):
 
     transport = SimpleNamespace(close=close, with_options=lambda **kw: transport,
                                 chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
-    monkeypatch.setattr(llm, "_get_client", lambda: transport)
+    monkeypatch.setattr(llm, "_get_client", lambda settings: transport)
     monkeypatch.setattr(llm, "get_settings", lambda: SimpleNamespace(
         llm_model="primary", llm_base_url="offline", llm_timeout_seconds=.02))
     monkeypatch.setattr(llm, "_next_call", 0)

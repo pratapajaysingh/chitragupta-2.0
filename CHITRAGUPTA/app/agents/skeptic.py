@@ -8,8 +8,9 @@ For each flag, reads both source claims and asks the LLM to give a verdict:
 
 from __future__ import annotations
 
-from .checkpoints import note_files, current
-from ..audit import write_audit
+from .checkpoints import current
+from .snapshot import notes
+from .. import flag_reviews
 
 import asyncio
 import logging
@@ -27,26 +28,7 @@ logger = logging.getLogger(__name__)
 
 def _load_flags(case_id: str) -> list[dict]:
     """Load all flag frontmatters that haven't been reviewed yet."""
-    writer = VaultWriter.get_writer()
-    flags_dir = writer.root / case_id / "flags"
-
-    if not flags_dir.exists():
-        return []
-
-    flags = []
-    for md_file in note_files(flags_dir, case_id, "flag"):
-        if md_file.name.startswith("."):
-            continue
-        try:
-            text = md_file.read_text(encoding="utf-8")
-            fm, _ = parse_note(text)
-            if fm.get("type") == "flag" and fm.get("skeptic_verdict") is None:
-                flags.append(fm)
-        except Exception as exc:
-            logger.exception("Could not read flag %s", md_file.name)
-            raise
-
-    return flags
+    return [flag for flag in notes(case_id, "flag") if flag.get("skeptic_verdict") is None]
 
 
 def _load_claim_text(case_id: str, claim_id: str) -> str:
@@ -67,13 +49,7 @@ def _load_claim_text(case_id: str, claim_id: str) -> str:
 
 def _case_claims(case_id: str) -> list[dict]:
     """All claim notes of a case (needed for the location hierarchy)."""
-    claims = []
-    for path in note_files(VaultWriter.get_writer().root / case_id / "claims", case_id, "claim"):
-        try:
-            claims.append(parse_note(path.read_text(encoding="utf-8"))[0])
-        except Exception as exc:
-            logger.warning("Could not read claim %s: %s", path.name, exc)
-    return claims
+    return notes(case_id, "claim")
 
 
 async def _review_quoted(flag: dict, claim_a: str, claim_b: str) -> str:
@@ -266,12 +242,19 @@ async def run_skeptic_review(case_id: str, case_state=None) -> dict[str, str]:
             return
 
         try:
-            writer.set_flag_review(case_id, flag_id, skeptic_verdict=None if verdict == "pending" else verdict,
-                                   skeptic_reasoning=flag.get("skeptic_reasoning"))
             journal = current.get()
             if journal:
-                write_audit(journal.conn, None, "analysis.review", verdict, case_id=case_id,
-                            detail=f"Run {journal.run} · {flag_id} · {flag['claim_a']} · {flag['claim_b']}", strict=True)
+                flag_reviews.save(
+                    journal.conn, case_id, flag, {
+                        "skeptic_verdict": None if verdict == "pending" else verdict,
+                        "skeptic_reasoning": flag.get("skeptic_reasoning"),
+                    },
+                    user_id=None, action="analysis.review", result=verdict,
+                    detail=f"Run {journal.run} · {flag_id} · {flag['claim_a']} · {flag['claim_b']}",
+                )
+            else:
+                writer.set_flag_review(case_id, flag_id, skeptic_verdict=None if verdict == "pending" else verdict,
+                                       skeptic_reasoning=flag.get("skeptic_reasoning"))
             results[flag_id] = "needs_verification" if verdict == "pending" else verdict
         except Exception as exc:
             logger.warning("Failed to update flag %s verdict: %s", flag_id, exc)

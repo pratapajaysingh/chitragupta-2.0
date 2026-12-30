@@ -3,6 +3,9 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from .vault.notes import ReviewUnavailable
+from .agents.report_integrity import InvalidReport
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
@@ -36,6 +39,19 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Chitragupta", lifespan=lifespan)
+
+@app.exception_handler(InvalidReport)
+async def invalid_report(request, exc):
+    return JSONResponse(status_code=409, content={"detail": str(exc)})
+
+
+@app.exception_handler(ReviewUnavailable)
+async def incomplete_review(request, exc):
+    return JSONResponse(
+        status_code=503, headers={"Retry-After": "1"},
+        content={"detail": "Review incomplete. A case note could not be read. Retry after checking vault access."},
+    )
+
 
 # CORS — allow all origins for dev; tighten in production
 app.add_middleware(

@@ -13,15 +13,17 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Path as FPath
 from fastapi.responses import PlainTextResponse
 
 from ..auth import get_current_user, require_roles
+from .. import flag_reviews
 from ..config import get_settings
 from ..case_metadata import display_name
 import re
-from ..agents.checkpoints import note_files
+from ..agents.snapshot import notes, published
+from ..agents.report_integrity import InvalidReport
+from ..agents.findings import effective_verdict
 from ..agents.timeline import approximate, event_label, expand_events
 from ..agents.findings import citation, cited_text, findings
 from ..db import get_db
-from ..vault.writer import VaultWriter
-from ..vault.notes import parse_note
+from ..vault.notes import ReviewUnavailable
 from ..llm import model_health
 from ..agents.coordinator import (
     PIPELINE,
@@ -198,6 +200,25 @@ def analysis_status(
     return status
 
 
+def _publication_for(case_id, run_id):
+    report, state = published(case_id, run_id)
+    if run_id and report is None:
+        raise HTTPException(409, "The selected published run is unavailable. Refresh the case.")
+    return report, state
+
+
+@router.get("/cases/{case_id}/analysis/publication")
+def review_publication(
+    case_id: str = FPath(..., pattern=r"^CASE-\d{3,}$"),
+    user: dict = Depends(get_current_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> dict:
+    if not conn.execute("SELECT 1 FROM cases WHERE case_id=?", (case_id,)).fetchone():
+        raise HTTPException(404, "Case not found")
+    _, state = published(case_id)
+    return {"case_id": case_id, "run_id": state.get("run_id")}
+
+
 require_report_access = require_roles("prosecutor", "judge", "admin")
 
 
@@ -296,31 +317,19 @@ def list_claims(
     if not row:
         raise HTTPException(status_code=404, detail=f"Case {case_id} not found")
 
-    writer = VaultWriter.get_writer()
-    claims_dir = writer.root / case_id / "claims"
-
     claims = []
-    if claims_dir.exists():
-        for md_file in note_files(claims_dir, case_id, "claim"):
-            if md_file.name.startswith("."):
-                continue
-            try:
-                text = md_file.read_text(encoding="utf-8")
-                fm, _ = parse_note(text)
-                if fm.get("type") == "claim":
-                    claims.append({
-                        "claim_id": fm.get("claim_id"),
-                        "claim_type": fm.get("claim_type"),
-                        "text": fm.get("text", "")[:300],
-                        "when": fm.get("when"),
-                        "source_file_id": fm.get("source_file_id"),
-                        "source_ref": fm.get("source_ref"),
-                        "confidence": fm.get("confidence"),
-                        "entities": fm.get("entities", []),
-                        "status": fm.get("status", "active"),
-                    })
-            except Exception:
-                pass
+    for fm in notes(case_id, "claim"):
+        claims.append({
+            "claim_id": fm.get("claim_id"),
+            "claim_type": fm.get("claim_type"),
+            "text": fm.get("text", "")[:300],
+            "when": fm.get("when"),
+            "source_file_id": fm.get("source_file_id"),
+            "source_ref": fm.get("source_ref"),
+            "confidence": fm.get("confidence"),
+            "entities": fm.get("entities", []),
+            "status": fm.get("status", "active"),
+        })
 
     return {"case_id": case_id, "count": len(claims), "claims": claims}
 
@@ -452,6 +461,7 @@ def _format_lead(lead: dict) -> list[str]:
 @router.get("/cases/{case_id}/timeline")
 def get_timeline(
     case_id: str = FPath(..., pattern=r"^CASE-\d{3,}$"),
+    run_id: Optional[str] = None,
     user: dict = Depends(get_current_user),
     conn: sqlite3.Connection = Depends(get_db),
 ) -> dict:
@@ -474,7 +484,10 @@ def get_timeline(
     seen_texts = set()
     context = {}
     from ..agents.contradiction import _load_claims
-    resolved = {c["claim_id"]: c.get("entities", []) for c in _load_claims(case_id)}
+    report, state = _publication_for(case_id, run_id)
+    report = report or {}
+    claims = _load_claims(case_id, state=state)
+    resolved = {c["claim_id"]: c.get("entities", []) for c in claims}
     event_details = {}
 
     def add_event(cid, part: dict, source: str) -> None:
@@ -488,50 +501,25 @@ def get_timeline(
             event_details[id(events[-1])] = {"claim_id": cid, "source_ref": part.get("source_ref"),
                                              "text": text, "entities": resolved.get(cid, [])}
 
-    # Determine which claims have conflicts from the latest run or vault flags
-    conflict_claim_ids: set[str] = set()
-    latest_run = conn.execute(
-        "SELECT result_json FROM analysis_runs WHERE case_id = ? ORDER BY started_at DESC LIMIT 1",
-        (case_id,),
-    ).fetchone()
+    flags = notes(case_id, "flag", state)
+    conflict_claim_ids = {f.get(field) for f in flags if effective_verdict(f) == "survived"
+                          for field in ("claim_a", "claim_b")}
+    if not flags and "flag_ids" not in report.get("global_case_state", {}):
+        conflict_claim_ids.update(f.get(field) for f in report.get("contradictions_survived", [])
+                                  for field in ("claim_a", "claim_b"))
+    for item in report.get("timeline", []):
+        parts = [item] if "event_status" in item else expand_events(item)
+        for part in parts:
+            add_event(item.get("claim_id"), part, item.get("source_file_id") or "evidence")
 
-    if latest_run and latest_run["result_json"]:
-        try:
-            rdata = json.loads(latest_run["result_json"])
-            for flag in rdata.get("contradictions_survived", []):
-                if flag.get("claim_a"):
-                    conflict_claim_ids.add(flag["claim_a"])
-                if flag.get("claim_b"):
-                    conflict_claim_ids.add(flag["claim_b"])
-
-            for item in rdata.get("timeline", []):
-                # Items from newer reports are already one event per time.
-                parts = [item] if "event_status" in item else expand_events(item)
-                for part in parts:
-                    add_event(item.get("claim_id"), part, item.get("source_file_id") or "evidence")
-        except Exception as exc:
-            raise HTTPException(500, "Incomplete timeline: unreadable report") from exc
-
-    # Source 2: vault claims with timestamps
-    writer = VaultWriter.get_writer()
-    claims_dir = writer.root / case_id / "claims"
-    if claims_dir.exists():
-        for md_file in note_files(claims_dir, case_id, "claim"):
-            if md_file.name.startswith("."):
-                continue
-            try:
-                text = md_file.read_text(encoding="utf-8")
-                fm, _ = parse_note(text)
-                if fm.get("type") == "claim" and fm.get("status") != "stale":
-                    if not fm.get("when") and re.search(
-                            r"\b(?:cannot|could not|did not see|no document|does not (?:identify|record))\b",
-                            str(fm.get("text") or ""), re.I):
-                        context[(fm.get("source_file_id"), fm.get("text"))] = {
-                            k: fm.get(k) for k in ("source_file_id", "source_ref", "text", "claim_id")}
-                    for part in expand_events(fm):
-                        add_event(fm.get("claim_id"), part, fm.get("source_file_id", "vault"))
-            except Exception as exc:
-                raise HTTPException(500, "Incomplete timeline: unreadable claim") from exc
+    for fm in claims:
+        if not fm.get("when") and re.search(
+                r"\b(?:cannot|could not|did not see|no document|does not (?:identify|record))\b",
+                str(fm.get("text") or ""), re.I):
+            context[(fm.get("source_file_id"), fm.get("text"))] = {
+                k: fm.get(k) for k in ("source_file_id", "source_ref", "text", "claim_id")}
+        for part in expand_events(fm):
+            add_event(fm.get("claim_id"), part, fm.get("source_file_id", "vault"))
 
     # Source 3: audit log entries (only key milestones, skipping spam like verify checks if claims exist)
     audit_rows = conn.execute(
@@ -561,7 +549,7 @@ def get_timeline(
     # Evidence events first; system audit times are a different clock from case times.
     events.sort(key=lambda e: (e[3] in ("audit", "system"), e[1] or ""))
 
-    return {"case_id": case_id, "events": events, "event_sources": [event_details.get(id(e)) for e in events], "untimed_context": list(context.values())}
+    return {"case_id": case_id, "run_id": state.get("run_id"), "events": events, "event_sources": [event_details.get(id(e)) for e in events], "untimed_context": list(context.values())}
 
 
 # ---------------------------------------------------------------------------
@@ -619,18 +607,15 @@ def review_flag(
     case_id: str = FPath(..., pattern=r"^CASE-\d{3,}$"),
     flag_id: str = FPath(...),
     body: dict = Body(...),
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(require_roles("police", "forensic", "prosecutor", "admin")),
     conn: sqlite3.Connection = Depends(get_db),
 ) -> dict:
     """
     Submit an investigator review decision for a contradiction flag.
 
     Body: {"decision": str, "comment": str}
-    Updates the flag's vault note with the reviewer_decision field
-    and writes an audit entry with action='flag_review'.
+    Persists the decision and its audit entry in one transaction and refreshes the vault note.
     """
-    from ..audit import write_audit as _write_audit
-
     row = conn.execute("SELECT case_id FROM cases WHERE case_id = ?", (case_id,)).fetchone()
     if not row:
         raise HTTPException(status_code=404, detail=f"Case {case_id} not found")
@@ -638,43 +623,21 @@ def review_flag(
     decision = body.get("decision", "")
     comment = body.get("comment", "")
 
-    # Try to find and update the flag in the vault
-    writer = VaultWriter.get_writer()
-    flags_dir = writer.root / case_id / "flags"
-    flag_file = None
-    flag_fm = {}
+    if not isinstance(decision, str) or decision.lower() not in ("confirmed", "dismissed") \
+            or not isinstance(comment, str) or not comment.strip():
+        raise HTTPException(422, "A confirmed or dismissed decision and a reason are required")
 
-    if flags_dir.exists():
-        for md_file in note_files(flags_dir, case_id, "flag"):
-            try:
-                text = md_file.read_text(encoding="utf-8")
-                fm, body_text = parse_note(text)
-                if fm.get("flag_id") == flag_id or md_file.stem == flag_id:
-                    flag_file = md_file
-                    flag_fm = fm
-                    break
-            except Exception:
-                pass
-
-    if flag_file and flag_file.exists():
-        # Update the flag note with the reviewer decision
-        flag_fm["reviewer_decision"] = decision
-        flag_fm["reviewer_comment"] = comment
-        # Re-write the note
-        import yaml
-        fm_str = yaml.dump(flag_fm, allow_unicode=True, sort_keys=False)
-        new_text = f"---\n{fm_str}---\n"
-        flag_file.write_text(new_text, encoding="utf-8")
-
-    # Write audit entry
-    _write_audit(
-        conn=conn,
-        user_id=user["user_id"],
-        action="flag_review",
-        result=decision,
-        detail=f"flag {flag_id}: {comment[:200]}",
-        case_id=case_id,
-    )
+    flag = next((note for note in notes(case_id, "flag") if note.get("flag_id") == flag_id), None)
+    if flag is None:
+        raise HTTPException(404, "Flag not found in the current case review")
+    try:
+        flag_reviews.save(
+            conn, case_id, flag, {"reviewer_decision": decision, "reviewer_comment": comment},
+            user_id=user["user_id"], action="flag_review", result=decision,
+            detail=f"flag {flag_id}: {comment[:200]}",
+        )
+    except sqlite3.Error as exc:
+        raise HTTPException(503, "Could not persist audited review") from exc
 
     return {
         "flag_id": flag_id,
@@ -691,6 +654,7 @@ def review_flag(
 @router.get("/cases/{case_id}/flags")
 def list_flags(
     case_id: str = FPath(..., pattern=r"^CASE-\d{3,}$"),
+    run_id: Optional[str] = None,
     user: dict = Depends(get_current_user),
     conn: sqlite3.Connection = Depends(get_db),
 ) -> dict:
@@ -701,44 +665,37 @@ def list_flags(
     if not row:
         raise HTTPException(status_code=404, detail=f"Case {case_id} not found")
 
-    writer = VaultWriter.get_writer()
-    flags_dir = writer.root / case_id / "flags"
-
     flags = []
     from ..agents.contradiction import _load_claims as _case_claims
     aliases = {}
+    _, state = _publication_for(case_id, run_id)
     sources = {c.get("claim_id"): {field: c.get(field) for field in
-               ("claim_id", "text", "when", "source_file_id", "source_ref", "entities")} for c in _case_claims(case_id, aliases)}
-    if flags_dir.exists():
-        for md_file in note_files(flags_dir, case_id, "flag"):
-            if md_file.name.startswith("."):
-                continue
-            try:
-                text = md_file.read_text(encoding="utf-8")
-                fm, _ = parse_note(text)
-                if fm.get("type") == "flag":
-                    flags.append({
-                        "flag_id": fm.get("flag_id"),
-                        "conflict_type": fm.get("conflict_type"),
-                        "claim_a": fm.get("claim_a"),
-                        "claim_b": fm.get("claim_b"),
-                        "description": fm.get("description", ""),
-                        "quotes": [sources.get(fm.get(field), {}) for field in ("claim_a", "claim_b")],
-                        "entities": list(dict.fromkeys(aliases.get(k,k) for k in fm.get("entities") or [])),
-                        "skeptic_verdict": fm.get("skeptic_verdict"),
-                        "skeptic_reasoning": fm.get("skeptic_reasoning"),
-                        "reviewer_decision": fm.get("reviewer_decision"),
-                        "reviewer_comment": fm.get("reviewer_comment"),
-                    })
-            except Exception as exc:
-                raise HTTPException(500, "Incomplete review: unreadable flag") from exc
+               ("claim_id", "text", "when", "source_file_id", "source_ref", "entities")}
+               for c in _case_claims(case_id, aliases, state=state)}
+    for fm in notes(case_id, "flag", state):
+        flags.append({
+            "flag_id": fm.get("flag_id"),
+            "conflict_type": fm.get("conflict_type"),
+            "claim_a": fm.get("claim_a"),
+            "claim_b": fm.get("claim_b"),
+            "description": fm.get("description", ""),
+            "quotes": [sources.get(fm.get(field), {}) for field in ("claim_a", "claim_b")],
+            "entities": list(dict.fromkeys(aliases.get(k,k) for k in fm.get("entities") or [])),
+            "skeptic_verdict": fm.get("skeptic_verdict"),
+            "effective_verdict": effective_verdict(fm),
+            "skeptic_reasoning": fm.get("skeptic_reasoning"),
+            "reviewer_decision": fm.get("reviewer_decision"),
+            "reviewer_comment": fm.get("reviewer_comment"),
+        })
 
-    survived = [f for f in flags if f.get("skeptic_verdict") == "survived"]
-    explained = [f for f in flags if f.get("skeptic_verdict") == "explained_away"]
-    pending = [f for f in flags if f.get("skeptic_verdict") is None]
+
+    survived = [f for f in flags if f["effective_verdict"] == "survived"]
+    explained = [f for f in flags if f["effective_verdict"] == "explained_away"]
+    pending = [f for f in flags if f["effective_verdict"] not in ("survived", "explained_away")]
 
     return {
         "case_id": case_id,
+        "run_id": state.get("run_id"),
         "count": len(flags),
         "survived": len(survived),
         "explained_away": len(explained),
@@ -754,6 +711,7 @@ def list_flags(
 @router.get("/cases/{case_id}/graph")
 async def get_graph(
     case_id: str = FPath(..., pattern=r"^CASE-\d{3,}$"),
+    run_id: Optional[str] = None,
     user: dict = Depends(get_current_user),
     conn: sqlite3.Connection = Depends(get_db),
 ) -> dict:
@@ -765,8 +723,11 @@ async def get_graph(
     if not row:
         raise HTTPException(status_code=404, detail=f"Case {case_id} not found")
 
+    _, state = _publication_for(case_id, run_id)
     try:
-        graph = await run_network_analysis(case_id)
+        graph = await run_network_analysis(case_id, state)
+    except (ReviewUnavailable, InvalidReport):
+        raise
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Graph analysis failed: {exc}")
 
@@ -779,14 +740,20 @@ async def get_graph(
 
 async def _load_report(
     case_id: str = FPath(..., pattern=r"^CASE-\d{3,}$"),
+    run_id: Optional[str] = None,
     user: dict = Depends(require_report_access),
     conn: sqlite3.Connection = Depends(get_db),
 ) -> tuple[str, dict]:
     row = conn.execute("SELECT name FROM cases WHERE case_id = ?", (case_id,)).fetchone()
     if not row:
         raise HTTPException(status_code=404, detail="Case not found")
+    saved, _ = _publication_for(case_id, run_id)
+    if saved is None and get_analysis_status(case_id) is not None:
+        raise HTTPException(409, "Analysis incomplete. No report has been published for this case.")
     try:
-        report = await current_report(case_id, get_analysis_result(case_id))
+        report = await current_report(case_id, saved)
+    except (ReviewUnavailable, InvalidReport):
+        raise
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Report generation failed: {exc}") from exc
     return row["name"], report
